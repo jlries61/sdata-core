@@ -136,7 +136,10 @@ jobs:
           # v0.37.20 is the first release whose expected outputs assume the
           # 20,000,000-cell MAXINTAB default (sdata-core 0.16.21).  It replaces
           # the temporary SHA pin used by PR #183.
-          ref: v0.37.20
+          #
+          # v0.37.28 is the latest sdata release (F09 warning, test_timeout and
+          # fixture changes); the pin had trailed it by eight releases.
+          ref: v0.37.28
           path: sdata
 
       - name: Set up Alire
