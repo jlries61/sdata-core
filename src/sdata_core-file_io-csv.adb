@@ -508,6 +508,35 @@ package body SData_Core.File_IO.CSV is
          when Constraint_Error => return False;
       end Try_Exact_Int;
 
+      --  F09 (2026-10-19 stress test): a finite-looking numeric token whose
+      --  value cannot be represented -- it overflowed to +/-Inf, or has a
+      --  nonzero mantissa yet underflowed to 0 -- used to load silently.
+      --  design.md 2.4 makes Inf an ordinary value, so the IEEE result is
+      --  still stored; this only supplies the warning text ("" = no problem).
+      --  A literal INF/INFINITY token is intentional and is never flagged.
+      function Range_Loss (F : String; Num : Real) return String is
+         T : constant String := Ada.Strings.Fixed.Trim (F, Ada.Strings.Both);
+      begin
+         if SData_Core.Values.Is_Inf (Num) then
+            for C of T loop
+               if C in 'A' .. 'Z' | 'a' .. 'z'
+                  and then C not in 'E' | 'e' | 'D' | 'd'
+               then
+                  return "";   --  INF / INFINITY literal
+               end if;
+            end loop;
+            return "overflows -- stored as Infinity";
+         elsif Num = 0.0 then
+            for C of T loop
+               exit when C in 'E' | 'e' | 'D' | 'd';
+               if C in '1' .. '9' then
+                  return "underflows -- stored as 0";
+               end if;
+            end loop;
+         end if;
+         return "";
+      end Range_Loss;
+
       procedure Process_Line_Direct (Line : String) is
          DLen         : constant Positive :=
             (if Delimiter'Length > 0 then Delimiter'Length else 1);
@@ -601,6 +630,17 @@ package body SData_Core.File_IO.CSV is
                                """: non-integer value """ & F &
                                """ in integer column -- truncated");
                         end if;
+                        declare
+                           Loss : constant String := Range_Loss (F, Num);
+                        begin
+                           if Loss /= "" then
+                              SData_Core.IO.Put_Line_Error
+                                 ("Warning: """ & File_Name & """, data row" &
+                                  Natural'Image (Rows_Written) & ", column """ &
+                                  Col_Names (Field_Count).all &
+                                  """: value """ & F & """ " & Loss);
+                           end if;
+                        end;
                         Val := (Kind => Val_Numeric, Num_Val => Num);
                      else
                         --  Non-numeric value in a column typed numeric or
