@@ -140,6 +140,28 @@ begin
                                                          "T round-trip p=0.9");
 
    ----------------------------------------------------------------------------
+   --  F21 quantile accuracy.  Reference values are scipy.stats ppf (15 digits);
+   --  the comparisons are relative to the reference, tighter than the loose
+   --  round-trip checks above.
+   ----------------------------------------------------------------------------
+   Assert (Student_T_IDF (0.5, 3.0) = 0.0,
+           "T_IDF(0.5, 3) is exactly 0 (CDF no longer flat near 0)");
+   Assert (Approx (Student_T_CDF (-1.0E-8, 3.0), 0.499999996324474, 1.0E-15),
+           "T_CDF resolves a tiny t (W = v/(v+t^2) rounds to 1)");
+   Assert (Approx (Chi_Square_IDF (1.0E-6, 5.0), 0.012896160206497087, 1.0E-14),
+           "Chi_Square_IDF(1e-6, 5): relative, not absolute, tolerance");
+   Assert (Approx (Student_T_IDF (1.0E-4, 1.0) / (-3183.0987571181513), 1.0, 1.0E-9),
+           "T_IDF(1e-4, 1): bracket widened past -1000");
+   Assert (Approx (F_IDF (0.99, 1.0, 1.0) / 4052.1806954768217, 1.0, 1.0E-9),
+           "F_IDF(0.99, 1, 1): bracket widened past 1000");
+   Assert (Approx (Chi_Square_IDF (0.5, 1000.0) / 999.333412403381, 1.0, 1.0E-9),
+           "Chi_Square_IDF(0.5, 1000): incomplete-gamma ITMAX large enough");
+   Assert (Approx (Gamma_IDF (1.0E-9, 0.1, 1.0) / 6.073048362407965E-91, 1.0, 1.0E-9),
+           "Gamma_IDF(1e-9, 0.1, 1): root far below 1e-59 is reached");
+   Assert (Approx (F_IDF (0.999999, 0.5, 0.5) / 8.462352467994021E22, 1.0, 1.0E-9),
+           "F_IDF(0.999999, 0.5, 0.5): F_CDF no longer saturates at 2^53");
+
+   ----------------------------------------------------------------------------
    --  F distribution (median of F(d,d) is 1)
    ----------------------------------------------------------------------------
    Assert (Approx (F_CDF (1.0, 6.0, 6.0), 0.5, 2.0e-3),  "F_CDF(1,d,d)=0.5");
