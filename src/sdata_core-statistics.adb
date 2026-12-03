@@ -108,8 +108,14 @@ package body SData_Core.Statistics is
    --  continued-fraction (G_CF) for x >= a+1 (upper tail subtracted).
    --  [NR] §6.2 (gammp / gser / gcf).  Convergence constants ITMAX, EPS,
    --  FPMIN are taken directly from that source.
+   --
+   --  F21: NR's ITMAX of 100 is too few once the shape is large -- both
+   --  expansions need on the order of √a iterations plus a margin, and cutting
+   --  them off silently left P(500, 500) good to only ~1e-6 (XIF(0.5, 1000)
+   --  came out 7e-7 off).  Both loops exit on EPS long before ITMAX in the
+   --  ordinary case, so the larger cap costs nothing there.
    function Incomplete_Gamma_P (A, X : Long_Float) return Long_Float is
-      ITMAX : constant := 100;
+      ITMAX : constant := 100_000;
       EPS   : constant := 3.0e-14;
       FPMIN : constant := 1.0e-100;
 
@@ -551,6 +557,23 @@ package body SData_Core.Statistics is
       if DF <= 0.0 then
          raise Constraint_Error with "Student t distribution: degrees of freedom must be positive";
       end if;
+      --  F21: near t = 0, W = ν/(ν+t²) rounds to exactly 1.0 (t = 1e-8 gives
+      --  1 - 3e-17), so the formula below returned exactly ½ for every tiny t
+      --  and the CDF went flat -- TIF(0.5, 3) came out as -1.5e-8 instead of 0.
+      --  For |t| < √ν use the equivalent central form
+      --    F(t) = ½ + ½·sign(t)·I_{t²/(ν+t²)}(½, ν/2)
+      --  whose argument t²/(ν+t²) is computed directly, with no cancellation.
+      if X = 0.0 then
+         return 0.5;
+      elsif X**2 < V then
+         declare
+            Z  : constant Long_Float := X**2 / (V + X**2);
+            Ic : constant Real :=
+               Real (Long_Beta.Regularized_Beta (Z, 0.5, V / 2.0));
+         begin
+            return (if X > 0.0 then 0.5 + 0.5 * Ic else 0.5 - 0.5 * Ic);
+         end;
+      end if;
       W := V / (V + X**2);
       if X > 0.0 then
          return 1.0 - 0.5 * Real (Long_Beta.Regularized_Beta (W, V / 2.0, 0.5));
@@ -589,6 +612,14 @@ package body SData_Core.Statistics is
          raise Constraint_Error with "F distribution: degrees of freedom must be positive";
       end if;
       if XV <= 0.0 then return 0.0; end if;
+      --  F21: for a large x, W = d₁x/(d₁x+d₂) rounds to exactly 1.0 and the
+      --  CDF saturates (FIF(0.999999, 0.5, 0.5) stalled at 2^53).  Past the
+      --  midpoint use the reflection I_x(a,b) = 1 - I_{1-x}(b,a), taking
+      --  1-W = d₂/(d₁x+d₂) directly so the small tail is not lost to rounding.
+      if V1 * XV > V2 then
+         return 1.0 - Real (Long_Beta.Regularized_Beta
+                              (V2 / (V1 * XV + V2), V2 / 2.0, V1 / 2.0));
+      end if;
       W := (V1 * XV) / (V1 * XV + V2);
       return Real (Long_Beta.Regularized_Beta (W, V1 / 2.0, V2 / 2.0));
    end F_CDF;
@@ -824,8 +855,17 @@ package body SData_Core.Statistics is
    end F_RN;
 
    --  Generic bisection IDF: find x in [Lo, Hi] such that CDF(x) = P.
-   --  Standard bisection, 100 iterations, tolerance 1e-9.  [NR] §9.1.
-   --  The CDF must be monotonically non-decreasing.
+   --  Standard bisection.  [NR] §9.1.  The CDF must be monotonically
+   --  non-decreasing.
+   --
+   --  F21: an exact hit (CDF(M) = P) returns at once, so the median of a
+   --  symmetric distribution comes back as exactly 0.  Otherwise it stops when
+   --  the bracket is down to the floating-point resolution of the answer
+   --  (relative, not the old absolute 1e-9, which left 5e-9 relative error on
+   --  a quantile near 0.01).  A root at or near 0 can never meet a relative
+   --  test, so the loop is bounded instead: 1100 halvings take any bracket
+   --  down to the smallest representable magnitude (~2^-1074).  Ordinary
+   --  quantiles stop after about 70.
    generic
       with function CDF_Func (X : Real) return Real;
    function Bisect_IDF (P, Lo, Hi : Real) return Real;
@@ -835,10 +875,30 @@ package body SData_Core.Statistics is
       H : Real := Hi;
       M : Real;
    begin
-      for I in 1 .. 100 loop
+      --  F21: the callers' brackets are rules of thumb ([-1000, 1000] for t,
+      --  [0, 1000] for F, ...), and a quantile outside one was returned as
+      --  the bracket end -- TIF(1e-4, 1) came back as -1000 (true value
+      --  -3183), FIF(0.99, 1, 1) as 1000 (true 4052).  Widen a side by
+      --  doubling while it does not yet contain P; the old end becomes the
+      --  new inner bound, so no work is wasted.  The 1e300 stop keeps a
+      --  pathological P from doubling into infinity.
+      while CDF_Func (H) < P and then abs H < 1.0e300 loop
+         L := H;
+         H := (if H > 0.0 then H * 2.0 elsif H < 0.0 then H / 2.0 else 1.0);
+      end loop;
+      while CDF_Func (L) > P and then abs L < 1.0e300 loop
+         H := L;
+         L := (if L < 0.0 then L * 2.0 elsif L > 0.0 then L / 2.0 else -1.0);
+      end loop;
+      for I in 1 .. 1100 loop
          M := (L + H) / 2.0;
-         if CDF_Func (M) < P then L := M; else H := M; end if;
-         exit when H - L < 1.0e-9;
+         declare
+            C : constant Real := CDF_Func (M);
+         begin
+            if C = P then return M; end if;
+            if C < P then L := M; else H := M; end if;
+         end;
+         exit when H - L <= 4.0 * Real'Epsilon * Real'Max (abs L, abs H);
       end loop;
       return (L + H) / 2.0;
    end Bisect_IDF;
