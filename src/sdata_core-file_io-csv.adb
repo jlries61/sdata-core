@@ -354,7 +354,7 @@ package body SData_Core.File_IO.CSV is
    is
       use Ada.Streams;
       F      : Ada.Streams.Stream_IO.File_Type;
-      Detect : Ada.Streams.Stream_Element_Array (1 .. 4);
+      Detect : Ada.Streams.Stream_Element_Array (1 .. 4096);
       Last   : Ada.Streams.Stream_Element_Offset;
    begin
       Is_Buffered := False;
@@ -379,6 +379,23 @@ package body SData_Core.File_IO.CSV is
             Load_Via_Charset (File_Name, "UTF-16LE", All_Lines, Is_Buffered, Delimiter);
          elsif Head'Length >= 2 and then Head (1 .. 2) = BOM_16BE then
             Load_Via_Charset (File_Name, "UTF-16BE", All_Lines, Is_Buffered, Delimiter);
+         else
+            --  F08: no byte-order mark, so the file is read as UTF-8 -- but a
+            --  NUL byte means it is not text in that encoding.  The usual
+            --  cause is UTF-16 saved without a mark (every ASCII character
+            --  then has a NUL beside it, so one shows up within the first few
+            --  bytes); a binary file renamed .csv does the same.  Refuse it
+            --  and name the fix instead of loading NULs into column names
+            --  and values.  Only the first 4096 bytes are examined: enough
+            --  for the cases above, and no second pass over a large file.
+            for C of Head loop
+               if C = ASCII.NUL then
+                  raise SData_Core.Script_Error with
+                     """" & File_Name & """: contains NUL bytes, so it is not "
+                     & "UTF-8 text; if it is UTF-16 without a byte-order mark, "
+                     & "read it with /CHARSET=UTF-16LE or /CHARSET=UTF-16BE";
+               end if;
+            end loop;
          end if;
       end;
    exception
