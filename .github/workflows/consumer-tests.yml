@@ -139,7 +139,10 @@ jobs:
           #
           # v0.37.28 is the latest sdata release (F09 warning, test_timeout and
           # fixture changes); the pin had trailed it by eight releases.
-          ref: v0.37.28
+          #
+          # v0.37.31 adds F08 (NUL bytes refused), F15 (leading-underscore
+          # names) and F21 (quantile accuracy); the pin had trailed by three.
+          ref: v0.37.31
           path: sdata
 
       - name: Set up Alire
