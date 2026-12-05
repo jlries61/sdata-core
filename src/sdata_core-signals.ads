@@ -26,6 +26,39 @@ package SData_Core.Signals is
    --  store is deactivated (Finalize has already deleted the file).
    procedure Clear_Cleanup_Path;
 
+   --  F44: interactive Ctrl-C.  Off by default (batch mode, data-vandal): a
+   --  Ctrl-C then cleans up the temp file and exits with status 130, as it
+   --  always has.  The REPL turns this on, and Ctrl-C then means:
+   --    * while the REPL waits for a line (Set_Idle (True, ...)): print a hint
+   --      and the prompt again, and carry on;
+   --    * while a step runs: set a flag that the running code polls with
+   --      Check_Interrupt, which raises SData_Core.Interrupted;
+   --    * a SECOND Ctrl-C before the first has been acted on exits as before,
+   --      so an operation that never polls can still be stopped.
+   procedure Set_Interactive (On : Boolean);
+
+   --  True when standard input is a terminal (isatty(0)).  The REPL turns
+   --  interactive Ctrl-C on only then: a piped script (`sdata < s.cmd`) that
+   --  is interrupted should stop, not cancel one RUN and carry on with the
+   --  rest of the script.
+   function Stdin_Is_Terminal return Boolean;
+
+   --  The REPL is (True) or is no longer (False) blocked reading a line.
+   --  Prompt is what to show again after the hint (e.g. "sdata> ").
+   procedure Set_Idle (Idle : Boolean; Prompt : String := "");
+
+   --  True when a Ctrl-C has arrived that has not yet been acted on.
+   function Interrupt_Pending return Boolean;
+
+   --  Forget a pending interrupt (the REPL does this at the top of each loop,
+   --  so a Ctrl-C that arrived just after a step finished cannot cancel the
+   --  next one).
+   procedure Clear_Interrupt;
+
+   --  Poll point for long-running code: if a Ctrl-C is pending, clear it and
+   --  raise SData_Core.Interrupted.  Cheap (one atomic read).
+   procedure Check_Interrupt;
+
 private
 
    protected Signal_Trap is

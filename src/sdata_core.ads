@@ -27,4 +27,10 @@ package SData_Core is
 
    Script_Error : exception;
 
+   --  Raised by SData_Core.Signals.Check_Interrupt when the user pressed
+   --  Ctrl-C during a running step in an interactive session (F44).  It is
+   --  not a Script_Error: per-record error handling and --keep-going must
+   --  not swallow it, and the REPL reports it as "Interrupted." and carries on.
+   Interrupted : exception;
+
 end SData_Core;
