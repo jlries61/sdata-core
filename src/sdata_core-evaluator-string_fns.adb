@@ -4,7 +4,6 @@
 
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded; use Ada.Strings.Unbounded;
-with Ada.Characters.Handling; use Ada.Characters.Handling;
 with SData_Core.Values; use SData_Core.Values;
 with SData_Core.Evaluator.UTF8; use SData_Core.Evaluator.UTF8;
 
