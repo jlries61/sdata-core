@@ -142,7 +142,9 @@ jobs:
           #
           # v0.37.31 adds F08 (NUL bytes refused), F15 (leading-underscore
           # names) and F21 (quantile accuracy); the pin had trailed by three.
-          ref: v0.37.31
+          #
+          # v0.37.32 adds F44 (REPL Ctrl-C cancels a step; needs core 0.16.33).
+          ref: v0.37.32
           path: sdata
 
       - name: Set up Alire
