@@ -501,7 +501,8 @@ package body SData_Core.Commands is
           else (case Fmt is
                    when SData_Core.Config.CSV   => "",
                    when SData_Core.Config.ODF   => ".ODS",
-                   when SData_Core.Config.OOXML => ".XLSX"));
+                   when SData_Core.Config.OOXML => ".XLSX",
+                   when SData_Core.Config.C5    => ""));
    begin
       Check_Charset (Charset, "SAVE");
       if File_Name'Length = 0 then

@@ -63,6 +63,36 @@ package body SData_Core.File_IO.Helpers is
       return False;
    end Is_Declared_Missing;
 
+   --  F42 (2026-10-19 stress test): an integer (%) column used to be
+   --  parsed through Real, so ids above 2**53 silently lost digits and
+   --  values near the int64 limits overflowed on conversion.  A plain
+   --  [+-]digits field is parsed exactly; anything else (decimals, E
+   --  notation, out-of-range) falls through to the existing paths.
+   function Try_Exact_Int (F : String; Result : out Int) return Boolean is
+      T : constant String := Ada.Strings.Fixed.Trim (F, Ada.Strings.Both);
+      B : Integer := T'First;
+   begin
+      Result := 0;
+      if T'Length = 0 then
+         return False;
+      end if;
+      if T (B) = '-' or else T (B) = '+' then
+         B := B + 1;
+      end if;
+      if B > T'Last then
+         return False;
+      end if;
+      for K in B .. T'Last loop
+         if T (K) not in '0' .. '9' then
+            return False;
+         end if;
+      end loop;
+      Result := Int'Value (if T (T'First) = '+' then T (T'First + 1 .. T'Last) else T);
+      return True;
+   exception
+      when Constraint_Error => return False;
+   end Try_Exact_Int;
+
    ---------------------------------------------------------------------------
    --  ADR-084 / ADR-0027: USE /TYPES= support.
    ---------------------------------------------------------------------------

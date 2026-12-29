@@ -46,6 +46,12 @@ private package SData_Core.File_IO.Helpers is
        System_Id : Unicode.CES.Byte_Sequence)
        return Input_Sources.Input_Source_Access;
 
+   --  F42: a plain [+-]digits field parsed exactly as Int (no round trip
+   --  through Real, which loses digits above 2**53).  False for anything
+   --  else -- decimals, E notation, out of range -- so the caller can fall
+   --  through to its float path.  Shared by the CSV and C5 readers.
+   function Try_Exact_Int (F : String; Result : out Int) return Boolean;
+
    --  ADR-084 (sdata) / ADR-0027: USE /TYPES=, the per-column type override.
    --  One parser and one applier, shared by all three readers, so CSV, ODF and
    --  OOXML cannot drift apart -- the same discipline ADR-0026 adopted for

@@ -19,6 +19,7 @@ with SData_Core.Values;            use SData_Core.Values;
 with GNAT.Strings;            use GNAT.Strings;
 with SData_Core.CSV;               use SData_Core.CSV;
 with SData_Core.File_IO.Helpers;   use SData_Core.File_IO.Helpers;
+with SData_Core.File_IO.Text_Load;
 
 package body SData_Core.File_IO.CSV is
 
@@ -193,47 +194,6 @@ package body SData_Core.File_IO.CSV is
          raise;
    end Split_Into_Lines;
 
-   --  The whole file as one heap string (a file can be far larger than the
-   --  stack); the caller frees it.
-   function Read_Whole_File (File_Name : String) return GNAT.Strings.String_Access
-   is
-      use Ada.Streams;
-      F      : Ada.Streams.Stream_IO.File_Type;
-      Sz     : constant Natural := Natural (Ada.Directories.Size (File_Name));
-      Result : GNAT.Strings.String_Access := new String (1 .. Sz);
-      Chunk  : Stream_Element_Array (1 .. 65_536);
-      Last   : Stream_Element_Offset;
-      Filled : Natural := 0;
-   begin
-      Ada.Streams.Stream_IO.Open (F, Ada.Streams.Stream_IO.In_File, File_Name);
-      while Filled < Sz and then not Ada.Streams.Stream_IO.End_Of_File (F) loop
-         Ada.Streams.Stream_IO.Read (F, Chunk, Last);
-         for I in 1 .. Natural (Last) loop
-            exit when Filled = Sz;
-            Filled := Filled + 1;
-            Result (Filled) := Character'Val (Chunk (Stream_Element_Offset (I)));
-         end loop;
-      end loop;
-      Ada.Streams.Stream_IO.Close (F);
-      if Filled < Sz then
-         declare
-            Short : constant GNAT.Strings.String_Access :=
-               new String'(Result (1 .. Filled));
-         begin
-            GNAT.Strings.Free (Result);
-            return Short;
-         end;
-      end if;
-      return Result;
-   exception
-      when others =>
-         if Ada.Streams.Stream_IO.Is_Open (F) then
-            Ada.Streams.Stream_IO.Close (F);
-         end if;
-         GNAT.Strings.Free (Result);
-         raise;
-   end Read_Whole_File;
-
    --  An explicit /CHARSET=UTF-8: the file must be well-formed (design.md
    --  section 4.1 -- invalid characters fail).  Streamed, so a large file is
    --  not held in memory just to be checked.
@@ -317,7 +277,7 @@ package body SData_Core.File_IO.CSV is
    begin
       Is_Buffered := False;
       SData_Core.Charset.Open (Conv, Charset);
-      Raw := Read_Whole_File (File_Name);
+      Raw := Text_Load.Read_Whole_File (File_Name);
       if Charset'Length >= 6 and then Charset (Charset'First .. Charset'First + 5) = "UTF-16"
         and then Raw'Length > 0
         and then (for all C of Raw.all => C /= ASCII.NUL)
@@ -346,32 +306,6 @@ package body SData_Core.File_IO.CSV is
          raise;
    end Load_Via_Charset;
 
-   --  The first Max bytes of the file (fewer if it is shorter), for
-   --  sniffing a byte-order mark or NUL bytes without reading it all.
-   function Read_Head (File_Name : String; Max : Positive) return String is
-      use Ada.Streams;
-      F      : Ada.Streams.Stream_IO.File_Type;
-      Detect : Ada.Streams.Stream_Element_Array
-                 (1 .. Stream_Element_Offset (Max));
-      Last   : Ada.Streams.Stream_Element_Offset;
-   begin
-      Ada.Streams.Stream_IO.Open
-         (F, Ada.Streams.Stream_IO.In_File, File_Name);
-      Ada.Streams.Stream_IO.Read (F, Detect, Last);
-      Ada.Streams.Stream_IO.Close (F);
-      return Head : String (1 .. Natural (Last)) do
-         for I in Head'Range loop
-            Head (I) := Character'Val (Detect (Stream_Element_Offset (I)));
-         end loop;
-      end return;
-   exception
-      when others =>
-         if Ada.Streams.Stream_IO.Is_Open (F) then
-            Ada.Streams.Stream_IO.Close (F);
-         end if;
-         raise;
-   end Read_Head;
-
    procedure Detect_And_Load
       (File_Name   : String;
        All_Lines   : in out Line_Vecs.Vector;
@@ -381,7 +315,7 @@ package body SData_Core.File_IO.CSV is
    begin
       Is_Buffered := False;
       declare
-         Head : constant String := Read_Head (File_Name, 4096);
+         Head : constant String := Text_Load.Read_Head (File_Name, 4096);
       begin
          --  The UTF-32LE mark begins with the UTF-16LE one, so test it first.
          if Head'Length >= 4
@@ -503,36 +437,6 @@ package body SData_Core.File_IO.CSV is
       --  ADR-084: /TYPES= declarations, parsed once per call (below, in the
       --  main body) and applied in Infer_Column_Types before the scan loop.
       Declared_List : Declared_Vecs.Vector;
-
-      --  F42 (2026-10-19 stress test): an integer (%) column used to be
-      --  parsed through Real, so ids above 2**53 silently lost digits and
-      --  values near the int64 limits overflowed on conversion.  A plain
-      --  [+-]digits field is parsed exactly; anything else (decimals, E
-      --  notation, out-of-range) falls through to the existing paths.
-      function Try_Exact_Int (F : String; Result : out Int) return Boolean is
-         T : constant String := Ada.Strings.Fixed.Trim (F, Ada.Strings.Both);
-         B : Integer := T'First;
-      begin
-         Result := 0;
-         if T'Length = 0 then
-            return False;
-         end if;
-         if T (B) = '-' or else T (B) = '+' then
-            B := B + 1;
-         end if;
-         if B > T'Last then
-            return False;
-         end if;
-         for K in B .. T'Last loop
-            if T (K) not in '0' .. '9' then
-               return False;
-            end if;
-         end loop;
-         Result := Int'Value (if T (T'First) = '+' then T (T'First + 1 .. T'Last) else T);
-         return True;
-      exception
-         when Constraint_Error => return False;
-      end Try_Exact_Int;
 
       --  F09 (2026-10-19 stress test): a finite-looking numeric token whose
       --  value cannot be represented -- it overflowed to +/-Inf, or has a
@@ -973,7 +877,7 @@ package body SData_Core.File_IO.CSV is
             --  means little-endian (as it always has).  The BE mark used to
             --  be ignored, so a big-endian file loaded as garbage (P-3).
             declare
-               Head : constant String := Read_Head (File_Name, 2);
+               Head : constant String := Text_Load.Read_Head (File_Name, 2);
             begin
                Load_Via_Charset
                   (File_Name,
