@@ -346,28 +346,43 @@ package body SData_Core.File_IO.CSV is
          raise;
    end Load_Via_Charset;
 
+   --  The first Max bytes of the file (fewer if it is shorter), for
+   --  sniffing a byte-order mark or NUL bytes without reading it all.
+   function Read_Head (File_Name : String; Max : Positive) return String is
+      use Ada.Streams;
+      F      : Ada.Streams.Stream_IO.File_Type;
+      Detect : Ada.Streams.Stream_Element_Array
+                 (1 .. Stream_Element_Offset (Max));
+      Last   : Ada.Streams.Stream_Element_Offset;
+   begin
+      Ada.Streams.Stream_IO.Open
+         (F, Ada.Streams.Stream_IO.In_File, File_Name);
+      Ada.Streams.Stream_IO.Read (F, Detect, Last);
+      Ada.Streams.Stream_IO.Close (F);
+      return Head : String (1 .. Natural (Last)) do
+         for I in Head'Range loop
+            Head (I) := Character'Val (Detect (Stream_Element_Offset (I)));
+         end loop;
+      end return;
+   exception
+      when others =>
+         if Ada.Streams.Stream_IO.Is_Open (F) then
+            Ada.Streams.Stream_IO.Close (F);
+         end if;
+         raise;
+   end Read_Head;
+
    procedure Detect_And_Load
       (File_Name   : String;
        All_Lines   : in out Line_Vecs.Vector;
        Is_Buffered : out Boolean;
        Delimiter   : String := ",")
    is
-      use Ada.Streams;
-      F      : Ada.Streams.Stream_IO.File_Type;
-      Detect : Ada.Streams.Stream_Element_Array (1 .. 4096);
-      Last   : Ada.Streams.Stream_Element_Offset;
    begin
       Is_Buffered := False;
-      Ada.Streams.Stream_IO.Open
-         (F, Ada.Streams.Stream_IO.In_File, File_Name);
-      Ada.Streams.Stream_IO.Read (F, Detect, Last);
-      Ada.Streams.Stream_IO.Close (F);
       declare
-         Head : String (1 .. Natural (Last));
+         Head : constant String := Read_Head (File_Name, 4096);
       begin
-         for I in Head'Range loop
-            Head (I) := Character'Val (Detect (Stream_Element_Offset (I)));
-         end loop;
          --  The UTF-32LE mark begins with the UTF-16LE one, so test it first.
          if Head'Length >= 4
            and then (Head (1 .. 4) = SData_Core.Charset.BOM_UTF32LE
@@ -398,12 +413,6 @@ package body SData_Core.File_IO.CSV is
             end loop;
          end if;
       end;
-   exception
-      when others =>
-         if Ada.Streams.Stream_IO.Is_Open (F) then
-            Ada.Streams.Stream_IO.Close (F);
-         end if;
-         raise;
    end Detect_And_Load;
 
    ---------------
@@ -960,8 +969,17 @@ package body SData_Core.File_IO.CSV is
          UC : constant String := To_Upper (Trim (Charset, Ada.Strings.Both));
       begin
          if UC = "UTF-16" then
-            --  Without a mark, UTF-16 means little-endian (as it always has).
-            Load_Via_Charset (File_Name, "UTF-16LE", All_Lines, Is_Buffered, Delimiter);
+            --  A byte-order mark gives the byte order; without one, UTF-16
+            --  means little-endian (as it always has).  The BE mark used to
+            --  be ignored, so a big-endian file loaded as garbage (P-3).
+            declare
+               Head : constant String := Read_Head (File_Name, 2);
+            begin
+               Load_Via_Charset
+                  (File_Name,
+                   (if Head = BOM_16BE then "UTF-16BE" else "UTF-16LE"),
+                   All_Lines, Is_Buffered, Delimiter);
+            end;
          elsif UC = "" or else UC = "AUTO" then
             Detect_And_Load (File_Name, All_Lines, Is_Buffered, Delimiter);
          elsif UC = "ASCII" then

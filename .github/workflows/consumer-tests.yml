@@ -144,7 +144,7 @@ jobs:
           # names) and F21 (quantile accuracy); the pin had trailed by three.
           #
           # v0.37.32 adds F44 (REPL Ctrl-C cancels a step; needs core 0.16.33).
-          ref: v0.37.32
+          ref: v0.37.33
           path: sdata
 
       - name: Set up Alire
