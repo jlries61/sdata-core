@@ -3,7 +3,8 @@
 --  See LICENSE or <https://www.gnu.org/licenses/gpl-3.0.html>
 
 --  Package SData_Core.File_IO implements the File I/O Layer. It provides the capability
---  to read from and write to various dataset formats: CSV, ODS, and XLSX.
+--  to read from and write to various dataset formats: CSV, ODS, and XLSX,
+--  and to read C4.5/C5.0 (.names + .data) files.
 --  It supports automatic format detection and utilizes external utilities (ssconvert)
 --  or native logic for specific file types.
 
@@ -28,6 +29,13 @@ package SData_Core.File_IO is
    --  treated as missing in addition to the built-in "" and ".". ODF/OOXML
    --  have no NSCAN-window inference to interact with (see Parse_ODF /
    --  Parse_OOXML) and are unaffected by this parameter.
+   --  C5 (C4.5/C5.0): a .data / .test / .cases file (any case) is read as C5
+   --  when Fmt_Specified is False and a .names partner exists (see
+   --  File_IO.C5.Find_Names_Partner), and as Fmt otherwise -- so an existing
+   --  .data file without a partner still loads as CSV.  Fmt_Specified = True
+   --  (an explicit /FMT= or --infmt) makes Fmt decide for those extensions.
+   --  Reading as C5 with no partner raises Script_Error naming both
+   --  candidates.  The .csv / .ods / .xlsx extension rules are unchanged.
    procedure Open_Input (File_Name      : String;
                          Fmt            : Format_Type;
                          Sheet_Name     : String  := "";
@@ -38,7 +46,8 @@ package SData_Core.File_IO is
                          Max_Rows       : Natural := 0;
                          Nscan_Rows     : Natural := 0;
                          Missing_Tokens : String  := "";
-                         Declared_Types : String  := "");
+                         Declared_Types : String  := "";
+                         Fmt_Specified  : Boolean := False);
    pragma Annotate (GNATcheck, Exempt_Off, "Too_Many_Parameters");
 
    --  Writes the current Data Table to a file.

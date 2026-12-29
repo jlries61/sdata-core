@@ -9,11 +9,16 @@
 
 package SData_Core.Config is
 
-   --  Supported file formats for data I/O.
-   type Format_Type is (CSV, ODF, OOXML);
+   --  Supported file formats for data I/O.  C5 (C4.5/C5.0 .names + .data)
+   --  is read-only: USE reads it, SAVE/OUTPUT reject it.
+   type Format_Type is (CSV, ODF, OOXML, C5);
 
    --  The expected format of the input dataset (set via --infmt).
    Input_Format  : Format_Type := CSV;
+
+   --  True when Input_Format was given explicitly (--infmt), so that it
+   --  overrides the .data/.test/.cases extension rule in File_IO.Open_Input.
+   Input_Format_Specified : Boolean := False;
 
    --  The desired format for the output dataset (set via --outfmt).
    Output_Format : Format_Type := CSV;

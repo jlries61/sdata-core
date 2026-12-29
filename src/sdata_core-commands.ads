@@ -35,6 +35,12 @@ package SData_Core.Commands is
    --  Max_Rows       Maximum rows to read (0 = unlimited).
    --  Nscan_Rows     Sample rows for type inference (0 = default).
    --  Is_Mock        True when the input is the synthetic MOCK dataset.
+   --  Fmt_Specified  True when Fmt is explicit (/FMT= or --infmt), not the
+   --                 Input_Format default.  Passed to File_IO.Open_Input,
+   --                 where an explicit format beats the C5 extension rule
+   --                 for .data / .test / .cases (ADR-0031).  With Fmt = C5,
+   --                 a name with no extension gets ".DATA" before FPATH
+   --                 resolution (as SAVE /FMT=ODF picks ".ODS"), not ".CSV".
    --
    --  Side effects: clears REPEAT state, refreshes the PDV column map.
    procedure Execute_USE
@@ -49,7 +55,8 @@ package SData_Core.Commands is
       Nscan_Rows  : Natural := 0;
       Is_Mock     : Boolean := False;
       Missing_Tokens : String := "";
-      Declared_Types : String := "");
+      Declared_Types : String := "";
+      Fmt_Specified  : Boolean := False);
 
    ----------------------------------------------------------------
    --  Resolve_Use_Defaults — the single authority for the

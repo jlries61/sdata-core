@@ -74,6 +74,7 @@ directly, is common, not exceptional.
 | [ADR-0028](ADR-0028-hashed-set-duplicate-column-check.md) | Hashed-set membership instead of linear scan for duplicate-column-name detection (fixes O(n^2) header pass, sdata-core#156) | Accepted | 2026-10-08 |
 | [ADR-0029](ADR-0029-amortized-column-cursor-cache-append.md) | Amortize Add_Column's cursor-cache maintenance instead of a full rebuild on every insert (second, independent O(n^2) found verifying ADR-0028, sdata-core#156) | Accepted | 2026-10-08 |
 | [ADR-0030](ADR-0030-extract-parse-expression-subunit.md) | Extract Parse_Expression into its own subunit (sdata SOFTWARE_STANDARDS_REVIEW.md SSR-2-PARSE-EXPRESSION, no public-API change) | Accepted | 2026-10-12 |
+| [ADR-0031](ADR-0031-c5-reader-and-explicit-format-flag.md) | C4.5/C5.0 reader (File_IO.C5) and an explicit-format flag through Open_Input and Execute_USE (sdata ADR-085) | Accepted | 2026-12-28 |
 
 ## Numbering
 

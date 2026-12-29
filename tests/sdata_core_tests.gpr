@@ -27,6 +27,7 @@ project SData_Core_Tests is
                  "stats_test.adb",
                  "statistics_tests.adb",
                  "commands_tests.adb",
+                 "c5_syntax_tests.adb",
                  "spill_schema_benchmark.adb");
    for Languages use ("Ada");
 

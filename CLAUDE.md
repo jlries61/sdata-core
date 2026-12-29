@@ -176,7 +176,8 @@ back to the shared evaluator without needing to share AST types (per
 - `SData_Core.Evaluator` (+ `Aggregate_Fns` / `Distrib_Fns` / `Misc_Fns` /
   `Nav_Fns` / `Numeric_Fns` / `String_Fns`) — expression evaluator and
   Parse_Expression
-- `SData_Core.File_IO` (+ `CSV` / `ODF` / `OOXML` / `Helpers`) — read/write
+- `SData_Core.File_IO` (+ `CSV` / `ODF` / `OOXML` / `C5` / `C5_Syntax` / `Helpers`) — read/write
+  (C5 = C4.5/C5.0, read-only; ADR-0031)
 - `SData_Core.CSV` — pure CSV tokeniser
 - `SData_Core.Statistics` — aggregate / statistical helpers
 - `SData_Core.Config` (+ `Runtime`) — startup constants + mutable interpreter

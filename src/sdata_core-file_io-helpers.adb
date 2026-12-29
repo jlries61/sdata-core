@@ -63,6 +63,73 @@ package body SData_Core.File_IO.Helpers is
       return False;
    end Is_Declared_Missing;
 
+   --  F42 (2026-10-19 stress test): an integer (%) column used to be
+   --  parsed through Real, so ids above 2**53 silently lost digits and
+   --  values near the int64 limits overflowed on conversion.  A plain
+   --  [+-]digits field is parsed exactly; anything else (decimals, E
+   --  notation, out-of-range) falls through to the existing paths.
+   function Try_Exact_Int (F : String; Result : out Int) return Boolean is
+      T : constant String := Ada.Strings.Fixed.Trim (F, Ada.Strings.Both);
+      B : Integer := T'First;
+   begin
+      Result := 0;
+      if T'Length = 0 then
+         return False;
+      end if;
+      if T (B) = '-' or else T (B) = '+' then
+         B := B + 1;
+      end if;
+      if B > T'Last then
+         return False;
+      end if;
+      for K in B .. T'Last loop
+         if T (K) not in '0' .. '9' then
+            return False;
+         end if;
+      end loop;
+      Result := Int'Value (if T (T'First) = '+' then T (T'First + 1 .. T'Last) else T);
+      return True;
+   exception
+      when Constraint_Error => return False;
+   end Try_Exact_Int;
+
+   function Range_Loss (F : String; Num : Real) return String is
+      T : constant String := Trim (F, Ada.Strings.Both);
+   begin
+      if SData_Core.Values.Is_Inf (Num) then
+         for C of T loop
+            if C in 'A' .. 'Z' | 'a' .. 'z'
+               and then C not in 'E' | 'e' | 'D' | 'd'
+            then
+               return "";   --  INF / INFINITY literal
+            end if;
+         end loop;
+         return "overflows -- stored as Infinity";
+      elsif Num = 0.0 then
+         for C of T loop
+            exit when C in 'E' | 'e' | 'D' | 'd';
+            if C in '1' .. '9' then
+               return "underflows -- stored as 0";
+            end if;
+         end loop;
+      end if;
+      return "";
+   end Range_Loss;
+
+   function UTF8_Prefix (S : String; Max : Natural) return String is
+      E : Integer := S'First + Max - 1;
+   begin
+      if S'Length <= Max then
+         return S;
+      end if;
+      while E >= S'First
+         and then Character'Pos (S (E + 1)) in 16#80# .. 16#BF#
+      loop
+         E := E - 1;
+      end loop;
+      return S (S'First .. E);
+   end UTF8_Prefix;
+
    ---------------------------------------------------------------------------
    --  ADR-084 / ADR-0027: USE /TYPES= support.
    ---------------------------------------------------------------------------

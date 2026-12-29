@@ -35,6 +35,19 @@ package body SData_Core.Commands is
       Hash                => Ada.Strings.Hash,
       Equivalent_Elements => "=");
 
+   --  Has_Ext — True when the last path component of S contains a '.'.
+   function Has_Ext (S : String) return Boolean is
+   begin
+      for I in reverse S'Range loop
+         if S (I) = '.' then
+            return True;
+         elsif S (I) = '/' or else S (I) = '\' then
+            return False;
+         end if;
+      end loop;
+      return False;
+   end Has_Ext;
+
    --  Full_Path — resolve a user-supplied path against the appropriate
    --  FPath_* base directory and tack on a default extension when the
    --  caller omitted one.  Mirrors the legacy implementation in
@@ -45,17 +58,6 @@ package body SData_Core.Commands is
       Base   : Unbounded_String := Null_Unbounded_String;
       Result : Unbounded_String;
 
-      function Has_Extension (S : String) return Boolean is
-      begin
-         for I in reverse S'Range loop
-            if S (I) = '.' then
-               return True;
-            elsif S (I) = '/' or else S (I) = '\' then
-               return False;
-            end if;
-         end loop;
-         return False;
-      end Has_Extension;
    begin
       --  Absolute paths bypass FPATH resolution entirely.
       if Path'Length >= 1 and then
@@ -99,7 +101,7 @@ package body SData_Core.Commands is
          if To_Upper (S) = "MOCK" or else To_Upper (S) = "MOCK_DATA" then
             return S;
          end if;
-         if not Has_Extension (S) then
+         if not Has_Ext (S) then
             if Cat = "USE" or else Cat = "SAVE" then
                return S & ".CSV";
             elsif Cat = "SUBMIT" then
@@ -392,14 +394,22 @@ package body SData_Core.Commands is
       Nscan_Rows  : Natural := 0;
       Is_Mock     : Boolean := False;
       Missing_Tokens : String := "";
-      Declared_Types : String := "")
+      Declared_Types : String := "";
+      Fmt_Specified  : Boolean := False)
    is
+      use type SData_Core.Config.Format_Type;
+      --  An explicit /FMT=C5 picks .DATA for a bare name (ADR-0031).
+      Default_Ext : constant String :=
+         (if Fmt_Specified and then Fmt = SData_Core.Config.C5
+             and then not Has_Ext (File_Name)
+          then ".DATA" else "");
    begin
       SData_Core.Config.Runtime.End_Repeat;
 
       declare
          Full : constant String :=
-            (if Is_Mock then "MOCK" else Full_Path (File_Name, "USE"));
+            (if Is_Mock then "MOCK"
+             else Full_Path (File_Name & Default_Ext, "USE"));
       begin
          if Full'Length > SData_Core.Max_Path_Len then
             raise SData_Core.Script_Error with "Path too long: " & Full;
@@ -415,7 +425,8 @@ package body SData_Core.Commands is
             Max_Rows,
             Nscan_Rows,
             Missing_Tokens,
-            Declared_Types);
+            Declared_Types,
+            Fmt_Specified);
       end;
 
       --  Final progress total for the load (per-row ticks are emitted inside
@@ -483,25 +494,14 @@ package body SData_Core.Commands is
       Missing_Token : String := "";
       Fmt_Specified : Boolean := False)
    is
-      function Has_Ext (S : String) return Boolean is
-      begin
-         for I in reverse S'Range loop
-            if S (I) = '.' then
-               return True;
-            elsif S (I) = '/' or else S (I) = '\' then
-               return False;
-            end if;
-         end loop;
-         return False;
-      end Has_Ext;
-
       --  An explicit /FMT= also picks the default extension for a bare name.
       Default_Ext : constant String :=
          (if not Fmt_Specified or else Has_Ext (File_Name) then ""
           else (case Fmt is
                    when SData_Core.Config.CSV   => "",
                    when SData_Core.Config.ODF   => ".ODS",
-                   when SData_Core.Config.OOXML => ".XLSX"));
+                   when SData_Core.Config.OOXML => ".XLSX",
+                   when SData_Core.Config.C5    => ""));
    begin
       Check_Charset (Charset, "SAVE");
       if File_Name'Length = 0 then
