@@ -97,6 +97,26 @@ begin
               "ordered: values");
    end;
 
+   --  Ordered list whose first value contains escapes: the prefix is
+   --  still dropped (the KDD Cup 2000 bin declarations have this shape).
+   declare
+      S : constant Names_Schema := Parse_Names
+        ("T." & LF & "S: [ordered] (\.\.\. 5], (5 \.\.\. 9]." & LF
+         & "T: y,n.", "t.names");
+   begin
+      Assert (Natural (Attr (S, 1).Values.Length) = 2, "ordered escaped: count");
+      Assert (Val (Attr (S, 1), 1) = "(... 5]", "ordered escaped: value 1");
+      Assert (Val (Attr (S, 1), 2) = "(5 ... 9]", "ordered escaped: value 2");
+   end;
+
+   --  An escaped "\[ordered]" is a literal value, not the prefix.
+   declare
+      S : constant Names_Schema := Parse_Names
+        ("T." & LF & "S: \[ordered] low, high." & LF & "T: y,n.", "t.names");
+   begin
+      Assert (Val (Attr (S, 1), 1) = "[ordered] low", "escaped ordered: literal");
+   end;
+
    --  Multi-line declaration
    declare
       S : constant Names_Schema := Parse_Names

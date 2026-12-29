@@ -250,10 +250,12 @@ package body SData_Core.File_IO.C5_Syntax is
                declare
                   V : Unbounded_String := T.Text;
                begin
+                  --  The prefix is matched in the source text, so an
+                  --  escaped "\[ordered]" stays literal while escapes later
+                  --  in the value (e.g. "(\.\.\. 5]") do not block it.
                   if Allow_Ordered and then Is_First
-                    and then not T.Escaped
-                    and then Length (V) >= 9
-                    and then Lower (Slice (V, 1, 9)) = "[ordered]"
+                    and then T.First + 8 <= Text'Last
+                    and then Lower (Text (T.First .. T.First + 8)) = "[ordered]"
                   then
                      V := To_Unbounded_String (Ada.Strings.Fixed.Trim (Slice (V, 10, Length (V)), Ada.Strings.Both));
                   end if;
