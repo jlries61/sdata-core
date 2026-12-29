@@ -4,6 +4,7 @@
 
 with Ada.Characters.Handling;
 with Ada.Strings.Fixed;
+with SData_Core.File_IO.Helpers;
 
 package body SData_Core.File_IO.C5_Syntax is
 
@@ -18,22 +19,78 @@ package body SData_Core.File_IO.C5_Syntax is
       Text    : Unbounded_String;   --  Tok_Text only; escapes removed, trimmed
       Escaped : Boolean := False;   --  Tok_Text: any character was escaped
       Line    : Positive;
+      First   : Positive;           --  where the token is in the source text
+      Last    : Natural;
    end record;
 
    package Token_Vecs is new Ada.Containers.Vectors (Positive, Token);
 
-   function Fail_Msg (Source : String; Line : Positive; Detail : String)
-      return String is
-     ("C5: """ & Source & """, line" & Positive'Image (Line) & ": " & Detail);
-
-   procedure Fail (Source : String; Line : Positive; Detail : String) is
-   begin
-      raise SData_Core.Script_Error with Fail_Msg (Source, Line, Detail);
-   end Fail;
-
    function Is_Space (C : Character) return Boolean is
      (C = ' ' or else C = ASCII.HT or else C = ASCII.CR or else C = ASCII.LF
       or else C = ASCII.FF or else C = ASCII.VT);
+
+   --  Offending text longer than this many bytes is cut, with "...".
+   Max_Offending : constant := 40;
+
+   --  The source text of Decl's tokens, as an error message quotes it:
+   --  comments dropped, whitespace runs (line breaks too) made one blank,
+   --  trimmed, and cut to Max_Offending bytes with "..." if longer.
+   function Offending (Text : String; Decl : Token_Vecs.Vector) return String
+   is
+      Result : Unbounded_String;
+      I      : Natural;
+      Last   : Natural;
+      Blank  : Boolean := False;
+   begin
+      if Decl.Is_Empty then
+         return "";
+      end if;
+      I    := Decl.First_Element.First;
+      Last := Decl.Last_Element.Last;
+      while I <= Last loop
+         if Text (I) = '|' then
+            while I <= Last and then Text (I) /= ASCII.LF loop
+               I := I + 1;
+            end loop;
+            Blank := True;
+         elsif Is_Space (Text (I)) then
+            Blank := True;
+         else
+            if Blank and then Length (Result) > 0 then
+               Append (Result, ' ');
+            end if;
+            Blank := False;
+            Append (Result, Text (I));
+            if Text (I) = '\' and then I < Last then
+               I := I + 1;
+               Append (Result, Text (I));
+            end if;
+         end if;
+         I := I + 1;
+      end loop;
+      declare
+         R : constant String := To_String (Result);
+      begin
+         if R'Length > Max_Offending then
+            return SData_Core.File_IO.Helpers.UTF8_Prefix (R, Max_Offending)
+                   & "...";
+         end if;
+         return R;
+      end;
+   end Offending;
+
+   --  Raises Script_Error "C5: "<Source>", line N: <Detail>: "<text>"",
+   --  where <text> is the declaration being parsed (spec 4.3: names file,
+   --  line number and offending text); without one, the last part is left
+   --  out.
+   procedure Fail (Source : String; Line : Positive; Detail : String;
+                   Text : String; Decl : Token_Vecs.Vector) is
+      Quote : constant String := Offending (Text, Decl);
+   begin
+      raise SData_Core.Script_Error with
+        "C5: """ & Source & """, line" & Positive'Image (Line) & ": " & Detail
+        & (if Quote = "" then "" else ": """ & Quote & """");
+   end Fail;
 
    function Scan (Text : String) return Token_Vecs.Vector is
       Result  : Token_Vecs.Vector;
@@ -41,6 +98,8 @@ package body SData_Core.File_IO.C5_Syntax is
       Escaped : Boolean := False;
       Line    : Positive := 1;
       Buf_Line : Positive := 1;
+      Buf_First : Positive := 1;   --  source span of the text in Buf
+      Buf_Last  : Natural := 0;
       I       : Natural := Text'First;
 
       procedure Flush is
@@ -53,23 +112,31 @@ package body SData_Core.File_IO.C5_Syntax is
          if First <= Last then
             Result.Append ((Kind => Tok_Text,
                             Text => To_Unbounded_String (T (First .. Last)),
-                            Escaped => Escaped, Line => Buf_Line));
+                            Escaped => Escaped, Line => Buf_Line,
+                            First => Buf_First, Last => Buf_Last));
          end if;
          Buf := Null_Unbounded_String;
          Escaped := False;
       end Flush;
 
-      procedure Add_Char (C : Character) is
+      --  C is the text; From .. I is its source span (From < I for an
+      --  escape, whose backslash is at From).
+      procedure Add_Char (C : Character; From : Positive) is
       begin
-         if Length (Buf) = 0 then Buf_Line := Line; end if;
+         if Length (Buf) = 0 then
+            Buf_Line  := Line;
+            Buf_First := From;
+         end if;
+         Buf_Last := I;
          Append (Buf, C);
       end Add_Char;
 
-      procedure Emit (K : Token_Kind) is
+      procedure Emit (K : Token_Kind; Width : Positive := 1) is
       begin
          Flush;
          Result.Append ((Kind => K, Text => Null_Unbounded_String,
-                         Escaped => False, Line => Line));
+                         Escaped => False, Line => Line,
+                         First => I, Last => I + Width - 1));
       end Emit;
 
       function Ends_Declaration (At_Pos : Natural) return Boolean is
@@ -89,16 +156,16 @@ package body SData_Core.File_IO.C5_Syntax is
                if I < Text'Last then
                   I := I + 1;
                   if Text (I) = ASCII.LF then Line := Line + 1; end if;
-                  Add_Char (Text (I));
+                  Add_Char (Text (I), From => I - 1);
                   Escaped := True;
                else
-                  Add_Char (C);
+                  Add_Char (C, From => I);
                end if;
             elsif C = ',' then
                Emit (Tok_Comma);
             elsif C = ':' then
                if I < Text'Last and then Text (I + 1) = '=' then
-                  Emit (Tok_Assign);
+                  Emit (Tok_Assign, Width => 2);
                   I := I + 1;
                else
                   Emit (Tok_Colon);
@@ -111,7 +178,7 @@ package body SData_Core.File_IO.C5_Syntax is
                   Append (Buf, ' ');
                end if;
             else
-               Add_Char (C);
+               Add_Char (C, From => I);
             end if;
          end;
          I := I + 1;
@@ -160,7 +227,7 @@ package body SData_Core.File_IO.C5_Syntax is
    --  Vec; any empty item is an error.  When Allow_Ordered, a leading
    --  "[ordered]" prefix on the first item is dropped.
    procedure Collect_Values
-     (Decl : Token_Vecs.Vector; First : Positive; Source : String;
+     (Decl : Token_Vecs.Vector; First : Positive; Source, Text : String;
       Vec : in out String_Vecs.Vector; Allow_Ordered : Boolean)
    is
       Line : constant Positive := Decl.First_Element.Line;
@@ -172,11 +239,13 @@ package body SData_Core.File_IO.C5_Syntax is
             T : constant Token := Decl.Element (K);
          begin
             if T.Kind = Tok_Comma then
-               if Expect_Item then Fail (Source, T.Line, "empty value in list"); end if;
+               if Expect_Item then
+                  Fail (Source, T.Line, "empty value in list", Text, Decl);
+               end if;
                Expect_Item := True;
             elsif T.Kind = Tok_Text then
                if not Expect_Item then
-                  Fail (Source, T.Line, "unexpected text in list");
+                  Fail (Source, T.Line, "unexpected text in list", Text, Decl);
                end if;
                declare
                   V : Unbounded_String := T.Text;
@@ -192,19 +261,20 @@ package body SData_Core.File_IO.C5_Syntax is
                end;
                Expect_Item := False;
             else
-               Fail (Source, T.Line, "unexpected ':' in value list");
+               Fail (Source, T.Line, "unexpected ':' in value list", Text, Decl);
             end if;
             Is_First := False;
          end;
       end loop;
       if Vec.Is_Empty or else Expect_Item then
          Fail (Source, Line, (if Vec.Is_Empty then "empty value list"
-                              else "empty value in list"));
+                              else "empty value in list"), Text, Decl);
       end if;
    end Collect_Values;
 
    procedure Interpret_Attribute
-     (Decl : Token_Vecs.Vector; Source : String; Schema : in out Names_Schema)
+     (Decl : Token_Vecs.Vector; Source, Text : String;
+      Schema : in out Names_Schema)
    is
       Name_Tok : constant Token := Decl.First_Element;
       Attr     : Attribute;
@@ -229,20 +299,21 @@ package body SData_Core.File_IO.C5_Syntax is
          Attr.Kind := Keyword_Kind (Decl.Element (3));
       else
          Attr.Kind := Attr_Value_List;
-         Collect_Values (Decl, 3, Source, Attr.Values, Allow_Ordered => True);
+         Collect_Values (Decl, 3, Source, Text, Attr.Values, Allow_Ordered => True);
       end if;
       Schema.Attributes.Append (Attr);
    end Interpret_Attribute;
 
    --  Decides the class-line form once all attributes are known.
    procedure Interpret_Class_Line
-     (Decl : Token_Vecs.Vector; Source : String; Schema : in out Names_Schema)
+     (Decl : Token_Vecs.Vector; Source, Text : String;
+      Schema : in out Names_Schema)
    is
       Line : constant Positive := Decl.First_Element.Line;
    begin
       for T of Decl loop
          if T.Kind in Tok_Colon | Tok_Assign then
-            Fail (Source, T.Line, "class line must not contain ':'");
+            Fail (Source, T.Line, "class line must not contain ':'", Text, Decl);
          end if;
       end loop;
       if Decl.Last_Index = 1 then
@@ -257,11 +328,13 @@ package body SData_Core.File_IO.C5_Syntax is
                end if;
             end loop;
             Fail (Source, Line,
-                  "target attribute """ & To_String (Name) & """ is not declared");
+                  "target attribute """ & To_String (Name) & """ is not declared",
+                  Text, Decl);
          end;
       end if;
       Schema.Form := Class_Value_List;
-      Collect_Values (Decl, 1, Source, Schema.Class_Values, Allow_Ordered => False);
+      Collect_Values (Decl, 1, Source, Text, Schema.Class_Values,
+                      Allow_Ordered => False);
    end Interpret_Class_Line;
 
    function Parse_Names (Text : String; Source : String) return Names_Schema is
@@ -280,10 +353,10 @@ package body SData_Core.File_IO.C5_Syntax is
          elsif Decl.Last_Index >= 2 and then Decl.First_Element.Kind = Tok_Text
            and then Decl.Element (2).Kind in Tok_Colon | Tok_Assign
          then
-            Interpret_Attribute (Decl, Source, Schema);
+            Interpret_Attribute (Decl, Source, Text, Schema);
          else
             Fail (Source, Decl.First_Element.Line,
-                  "expected ':' after attribute name");
+                  "expected ':' after attribute name", Text, Decl);
          end if;
          Decl.Clear;
       end Finish_Declaration;
@@ -304,12 +377,13 @@ package body SData_Core.File_IO.C5_Syntax is
          end if;
       end loop;
       if not Decl.Is_Empty then
-         Fail (Source, Decl.First_Element.Line, "unterminated declaration (missing '.')");
+         Fail (Source, Decl.First_Element.Line,
+               "unterminated declaration (missing '.')", Text, Decl);
       end if;
       if not Have_Class then
-         Fail (Source, 1, "missing class line");
+         Fail (Source, 1, "missing class line", Text, Token_Vecs.Empty_Vector);
       end if;
-      Interpret_Class_Line (Class_Line, Source, Schema);
+      Interpret_Class_Line (Class_Line, Source, Text, Schema);
       return Schema;
    end Parse_Names;
 

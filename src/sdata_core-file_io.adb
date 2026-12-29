@@ -29,6 +29,12 @@ package body SData_Core.File_IO is
       Actual_Fmt : Format_Type := Fmt;
       Ext_Idx    : Natural := 0;
       U_Name     : constant String := To_Upper (File_Name);
+      Is_C5_Ext  : constant Boolean := C5.Is_C5_Extension (File_Name);
+      --  The names-file partner, looked up once: it decides the extension
+      --  rule below and is the file the C5 reader opens.
+      Partner    : constant String :=
+         (if Is_C5_Ext or else Fmt = SData_Core.Config.C5
+          then C5.Find_Names_Partner (File_Name) else "");
    begin
       if U_Name = "MOCK" or else U_Name = "MOCK_DATA" then
          Clear;
@@ -63,11 +69,10 @@ package body SData_Core.File_IO is
          end if;
       end loop;
 
-      if C5.Is_C5_Extension (File_Name) then
+      if Is_C5_Ext then
          --  An explicit format decides; otherwise C5 only with a partner,
          --  so a .data file without one keeps loading as Fmt (CSV).
-         if not Fmt_Specified and then C5.Find_Names_Partner (File_Name) /= ""
-         then
+         if not Fmt_Specified and then Partner /= "" then
             Actual_Fmt := SData_Core.Config.C5;
          end if;
       elsif Ext_Idx > 0 then
@@ -97,7 +102,6 @@ package body SData_Core.File_IO is
                          Declared_Types, Missing_Tokens);
          when SData_Core.Config.C5 =>
             declare
-               Partner : constant String := C5.Find_Names_Partner (File_Name);
                First, Second : Unbounded_String;
             begin
                if Partner = "" then

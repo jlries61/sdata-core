@@ -179,6 +179,33 @@ begin
    Assert (Has (Error_Of ("Outt." & LF & "Out: y,n."), "t.names"),
            "err: message names the source");
 
+   --  R11: the message ends with the offending declaration's text.
+   Assert (Error_Of ("T." & LF & "Age continuous." & LF & "T: y,n.")
+           = "C5: ""t.names"", line 2: expected ':' after attribute name: "
+             & """Age continuous""",
+           "err: offending text quoted");
+   Assert (Error_Of ("T." & LF & "Age   | note" & LF & "  continuous." & LF
+                     & "T: y,n.")
+           = "C5: ""t.names"", line 2: expected ':' after attribute name: "
+             & """Age continuous""",
+           "err: offending text drops comments, collapses line breaks");
+   Assert (Error_Of ("T." & LF & "T: y,n" & LF)
+           = "C5: ""t.names"", line 2: unterminated declaration "
+             & "(missing '.'): ""T: y,n""",
+           "err: unterminated declaration quoted");
+   Assert (Error_Of ("T." & LF & "V: alpha, beta, gamma, delta, epsilon, "
+                     & "zeta, eta, theta,." & LF & "T: y,n.")
+           = "C5: ""t.names"", line 2: empty value in list: "
+             & """V: alpha, beta, gamma, delta, epsilon, z...""",
+           "err: offending text cut to 40 with ...");
+   Assert (Error_Of ("Outt." & LF & "Out: y,n.")
+           = "C5: ""t.names"", line 1: target attribute ""Outt"" is not "
+             & "declared: ""Outt""",
+           "err: class line quoted");
+   Assert (Error_Of ("| nothing but a comment" & LF)
+           = "C5: ""t.names"", line 1: missing class line",
+           "err: no declaration, no offending text");
+
    --  Split_Data_Line
    declare
       F : String_Vecs.Vector;

@@ -79,23 +79,25 @@ package body SData_Core.File_IO.Text_Load is
          raise;
    end Read_Head;
 
-   --  S without a leading UTF-8 byte-order mark, as a new heap string when
-   --  one had to be removed.  S is consumed (freed or returned).
-   function Strip_BOM_8 (S : GNAT.Strings.String_Access)
-      return GNAT.Strings.String_Access
-   is
-      BOM    : constant String := Ada.Strings.UTF_Encoding.BOM_8;
-      Tmp    : GNAT.Strings.String_Access := S;
-      Result : GNAT.Strings.String_Access;
+   --  Removes a leading UTF-8 byte-order mark from S, replacing it with a
+   --  new heap string when one had to be removed.  S always names one live
+   --  string the caller owns: if the allocation fails, S is unchanged; once
+   --  it succeeds, the old string is freed and S takes the new one, with
+   --  nothing in between that can raise.
+   procedure Strip_BOM_8 (S : in out GNAT.Strings.String_Access) is
+      BOM : constant String := Ada.Strings.UTF_Encoding.BOM_8;
    begin
       if S'Length >= BOM'Length
          and then S (S'First .. S'First + BOM'Length - 1) = BOM
       then
-         Result := new String'(S (S'First + BOM'Length .. S'Last));
-         GNAT.Strings.Free (Tmp);
-         return Result;
+         declare
+            Stripped : constant GNAT.Strings.String_Access :=
+               new String'(S (S'First + BOM'Length .. S'Last));
+         begin
+            GNAT.Strings.Free (S);
+            S := Stripped;
+         end;
       end if;
-      return S;
    end Strip_BOM_8;
 
    --  The file converted from Charset to UTF-8 by iconv.
@@ -108,9 +110,21 @@ package body SData_Core.File_IO.Text_Load is
    begin
       SData_Core.Charset.Open (Conv, Charset);
       Raw := Read_Whole_File (File_Name);
+      --  Every UTF-16 text has NUL bytes (its ASCII characters, line ends
+      --  and commas included); a file with none is 8-bit or UTF-8 text and
+      --  is refused, with the CSV reader's message.
+      if Charset'Length >= 6
+        and then Charset (Charset'First .. Charset'First + 5) = "UTF-16"
+        and then Raw'Length > 0
+        and then (for all C of Raw.all => C /= ASCII.NUL)
+      then
+         raise SData_Core.Script_Error with
+            """" & File_Name & """: not valid UTF-16 text (CHARSET=UTF-16)";
+      end if;
       SData_Core.Charset.To_UTF8 (Conv, Raw.all, """" & File_Name & """", UTF8);
       GNAT.Strings.Free (Raw);
-      return Strip_BOM_8 (UTF8);
+      Strip_BOM_8 (UTF8);
+      return UTF8;
    exception
       when others =>
          GNAT.Strings.Free (Raw);
@@ -145,7 +159,16 @@ package body SData_Core.File_IO.Text_Load is
                & "read it with /CHARSET=UTF-16LE or /CHARSET=UTF-16BE";
          end if;
       end loop;
-      return Strip_BOM_8 (Read_Whole_File (File_Name));
+      declare
+         Text : GNAT.Strings.String_Access := Read_Whole_File (File_Name);
+      begin
+         Strip_BOM_8 (Text);
+         return Text;
+      exception
+         when others =>
+            GNAT.Strings.Free (Text);
+            raise;
+      end;
    end Detect_And_Load;
 
    function Load_UTF8 (File_Name, Charset : String) return GNAT.Strings.String_Access

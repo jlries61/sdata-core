@@ -52,6 +52,18 @@ private package SData_Core.File_IO.Helpers is
    --  through to its float path.  Shared by the CSV and C5 readers.
    function Try_Exact_Int (F : String; Result : out Int) return Boolean;
 
+   --  F09: the warning text for a finite-looking numeric token F whose value
+   --  Num cannot be represented -- it overflowed to +/-Inf, or has a nonzero
+   --  mantissa yet underflowed to 0 -- or "" when there is no problem.  The
+   --  IEEE result is still stored (design.md 2.4); this only supplies the
+   --  warning.  A literal INF/INFINITY token is intentional and never
+   --  flagged.  Shared by the CSV and C5 readers.
+   function Range_Loss (F : String; Num : Real) return String;
+
+   --  Longest prefix of S of at most Max bytes that ends on a UTF-8
+   --  character boundary.
+   function UTF8_Prefix (S : String; Max : Natural) return String;
+
    --  ADR-084 (sdata) / ADR-0027: USE /TYPES=, the per-column type override.
    --  One parser and one applier, shared by all three readers, so CSV, ODF and
    --  OOXML cannot drift apart -- the same discipline ADR-0026 adopted for

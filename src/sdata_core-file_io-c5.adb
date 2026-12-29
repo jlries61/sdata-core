@@ -107,22 +107,6 @@ package body SData_Core.File_IO.C5 is
    --  Schema
    ---------------------------------------------------------------------------
 
-   --  Longest prefix of S of at most Max bytes that ends on a UTF-8
-   --  character boundary.
-   function UTF8_Prefix (S : String; Max : Natural) return String is
-      E : Integer := S'First + Max - 1;
-   begin
-      if S'Length <= Max then
-         return S;
-      end if;
-      while E >= S'First
-         and then Character'Pos (S (E + 1)) in 16#80# .. 16#BF#
-      loop
-         E := E - 1;
-      end loop;
-      return S (S'First .. E);
-   end UTF8_Prefix;
-
    function Read_Schema (Names_File, Charset : String) return Names_Schema is
       Text   : GNAT.Strings.String_Access :=
          Text_Load.Load_UTF8 (Names_File, Charset);
@@ -222,15 +206,27 @@ package body SData_Core.File_IO.C5 is
       return To_String (Name);
    end Fit_Name;
 
+   --  The name suffix a column of type T carries: "$", "%" or none.
+   function Suffix_Of (T : Column_Type) return String is
+      (case T is
+          when Col_String  => "$",
+          when Col_Integer => "%",
+          when Col_Numeric => "");
+
    --  Fills L from the schema: one column per non-computed attribute, plus
-   --  CLASS$ for the class-value-list form; then /TYPES=; then the names.
+   --  CLASS$ for the class-value-list form.  The names are fitted (cut to
+   --  64, collision tails) first; /TYPES= then matches those fitted names
+   --  (spec 4.3: the names as finally loaded); a column whose type it
+   --  changes takes the new suffix, refitted.
    procedure Build_Layout
       (Schema    : Names_Schema;
        Declared  : Declared_Vecs.Vector;
        Data_File : String;
        L         : in out Layout)
    is
-      Raw    : Name_Vecs.Vector;   --  names as written, for /TYPES= matching
+      Raw    : Name_Vecs.Vector;   --  names as written
+      Bases  : Name_Vecs.Vector;   --  fitted names, type suffix removed
+      Match  : Name_Vecs.Vector;   --  fitted names, for /TYPES= matching
       Locked : Lock_Array (1 .. L.N);
       Seen   : Name_Sets.Set;
       C      : Natural := 0;
@@ -261,19 +257,31 @@ package body SData_Core.File_IO.C5 is
          Add (To_Unbounded_String ("CLASS"), Attr_Value_List, Schema.Class_Values);
       end if;
 
-      Apply_Declared_Types (Declared, Raw, L.Types, Locked, Data_File);
-
       for I in 1 .. L.N loop
          declare
-            Full : constant String :=
-               Final_Column_Name (To_String (Raw (I)), L.Types (I));
-            Cut  : constant Natural :=
-               Full'Last - (if L.Types (I) = Col_Numeric then 0 else 1);
+            Name : constant String := To_String (Raw (I));
+            Base : constant String := Strip_Type_Suffix (Name);
+            Own  : constant String := Name (Name'First + Base'Length .. Name'Last);
+            Fit  : constant String :=
+               Fit_Name (Base, Suffix_Of (L.Types (I)), Seen, Data_File);
+            Cut  : constant String :=
+               Fit (Fit'First .. Fit'Last - Suffix_Of (L.Types (I))'Length);
          begin
-            L.Names (I) := To_Unbounded_String
-               (Fit_Name (Full (Full'First .. Cut), Full (Cut + 1 .. Full'Last),
-                          Seen, Data_File));
+            Bases.Append (To_Unbounded_String (Cut));
+            --  The name's own suffix, if it had one, so /TYPES= can note a
+            --  conflict with it (as for a CSV header); the suffix the type
+            --  mapping added is not the file's own declaration.
+            Match.Append (To_Unbounded_String (Cut & Own));
          end;
+      end loop;
+
+      Apply_Declared_Types (Declared, Match, L.Types, Locked, Data_File);
+
+      Seen.Clear;
+      for I in 1 .. L.N loop
+         L.Names (I) := To_Unbounded_String
+            (Fit_Name (To_String (Bases (I)), Suffix_Of (L.Types (I)),
+                       Seen, Data_File));
       end loop;
    end Build_Layout;
 
@@ -291,6 +299,7 @@ package body SData_Core.File_IO.C5 is
       Text       : GNAT.Strings.String_Access :=
          Text_Load.Load_UTF8 (Data_File, Charset);
       Fields     : String_Vecs.Vector;
+      Line_No    : Natural := 0;   --  physical line, blank and comment ones too
       Case_No    : Natural := 0;   --  cases seen in the file, skipped ones too
       Rows       : Natural := 0;   --  cases loaded
       Coercions  : Natural := 0;
@@ -298,11 +307,23 @@ package body SData_Core.File_IO.C5 is
       Bad_Counts : Natural := 0;
       Matches    : Natural := 0;
 
-      function Case_Where return String is
-         ("Warning: """ & Data_File & """, case" & Natural'Image (Case_No));
+      --  Warnings cite the physical line of the data file (R8), so a blank
+      --  or comment line ahead of a case is counted.
+      function Line_Where return String is
+         ("Warning: """ & Data_File & """, line" & Natural'Image (Line_No));
 
       function Where (Col : Positive) return String is
-         (Case_Where & ", column """ & To_String (L.Names (Col)) & """: ");
+         (Line_Where & ", column """ & To_String (L.Names (Col)) & """: ");
+
+      --  F09: the CSV reader's out-of-range warning (uncapped, as there).
+      procedure Check_Range (Col : Positive; F : String; Num : Real) is
+         Loss : constant String := Range_Loss (F, Num);
+      begin
+         if Loss /= "" then
+            SData_Core.IO.Put_Line_Error
+               (Where (Col) & "value """ & F & """ " & Loss);
+         end if;
+      end Check_Range;
 
       procedure Set (Col : Positive; V : Value) is
       begin
@@ -333,6 +354,7 @@ package body SData_Core.File_IO.C5 is
                   (Where (Col) & "non-integer value """ & F
                    & """ in integer column -- truncated");
             end if;
+            Check_Range (Col, F, Num);
             Set (Col, (Kind => Val_Numeric, Num_Val => Num));
          else
             Non_Numeric (Col, F, "integer");
@@ -370,6 +392,7 @@ package body SData_Core.File_IO.C5 is
          elsif L.Types (Col) = Col_Integer then
             Store_Integer (Col, F);
          elsif SData_Core.CSV.Try_Fast_Float (F, Num) then
+            Check_Range (Col, F, Num);
             Set (Col, (Kind => Val_Numeric, Num_Val => Num));
          else
             Non_Numeric (Col, F, "numeric");
@@ -386,17 +409,18 @@ package body SData_Core.File_IO.C5 is
             return;
          elsif K < L.N then
             SData_Core.IO.Put_Line_Error
-               (Case_Where & ":" & Natural'Image (K) & " of" & Natural'Image (L.N)
+               (Line_Where & ":" & Natural'Image (K) & " of" & Natural'Image (L.N)
                 & " expected fields -- missing columns set to missing");
          else
             SData_Core.IO.Put_Line_Error
-               (Case_Where & ":" & Natural'Image (K) & " fields, expected"
+               (Line_Where & ":" & Natural'Image (K) & " fields, expected"
                 & Natural'Image (L.N) & " -- extra fields ignored");
          end if;
       end Check_Count;
 
       procedure Process_Line (Line : String) is
       begin
+         Line_No := Line_No + 1;
          Split_Data_Line (Line, Fields);
          if Fields.Is_Empty then
             return;   --  blank or comment-only line

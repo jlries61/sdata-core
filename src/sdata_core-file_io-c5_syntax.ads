@@ -32,7 +32,11 @@ package SData_Core.File_IO.C5_Syntax is
       Has_Include_Exclude : Boolean := False;
    end record;
 
-   --  Raises SData_Core.Script_Error "C5: ""<Source>"", line N: <detail>".
+   --  Raises SData_Core.Script_Error
+   --  "C5: ""<Source>"", line N: <detail>: ""<offending text>""", the text
+   --  being the declaration parsed (comments dropped, blanks collapsed, cut
+   --  to 40 bytes with "..."); a file with no class line has no offending
+   --  text, and the message ends after <detail>.
    function Parse_Names (Text : String; Source : String) return Names_Schema;
 
    --  Fields one data case consumes: non-computed attributes, + 1 for

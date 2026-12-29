@@ -20,7 +20,9 @@ private package SData_Core.File_IO.Text_Load is
    --  raises the same Script_Error text CSV's Detect_And_Load uses; otherwise
    --  the bytes as-is.  A named charset always goes through
    --  SData_Core.Charset.To_UTF8 ("UTF-16" picks the byte order from a BOM,
-   --  little-endian without one, as the CSV reader does).  Caller frees.
+   --  little-endian without one, as the CSV reader does; any UTF-16* name
+   --  refuses a file with no NUL bytes, with the CSV reader's "not valid
+   --  UTF-16 text" error).  Caller frees.
    function Load_UTF8 (File_Name, Charset : String) return GNAT.Strings.String_Access;
 
 end SData_Core.File_IO.Text_Load;
