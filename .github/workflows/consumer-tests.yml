@@ -145,9 +145,9 @@ jobs:
           #
           # v0.37.32 adds F44 (REPL Ctrl-C cancels a step; needs core 0.16.33).
           #
-          # v0.37.34 is the latest sdata release; it pairs with core 0.16.35
-          # (CHARSET=UTF-16 honours a big-endian byte-order mark).
-          ref: v0.37.34
+          # v0.38.0 is the latest sdata release; it pairs with core 0.17.0
+          # (read-only C4.5/C5.0 input format).
+          ref: v0.38.0
           path: sdata
 
       - name: Set up Alire
