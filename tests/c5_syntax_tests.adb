@@ -1,0 +1,183 @@
+--  Exercises SData_Core.File_IO.C5_Syntax.Parse_Names / Expected_Fields:
+--  both class-line forms, escapes, comments, CRLF, every attribute type,
+--  and the error catalogue.  Pure string input only.
+
+with Ada.Characters.Latin_1;
+with Ada.Exceptions;
+with Ada.Strings.Fixed;
+with Ada.Strings.Unbounded;  use Ada.Strings.Unbounded;
+with Ada.Text_IO;            use Ada.Text_IO;
+with SData_Core;
+with SData_Core.File_IO.C5_Syntax; use SData_Core.File_IO.C5_Syntax;
+with Test_Support;           use Test_Support;
+
+procedure C5_Syntax_Tests is
+
+   LF : constant Character := Ada.Characters.Latin_1.LF;
+   CR : constant Character := Ada.Characters.Latin_1.CR;
+
+   Target_Text : constant String :=
+     "Out.  | c" & LF & "Age: continuous." & LF & "Out: yes,no.";
+
+   function Val (A : Attribute; I : Positive) return String is
+     (To_String (A.Values.Element (I)));
+
+   function Attr (S : Names_Schema; I : Positive) return Attribute is
+     (S.Attributes.Element (I));
+
+   --  Returns the exception message, or "" when nothing is raised.
+   function Error_Of (Text : String) return String is
+      S : Names_Schema;
+      pragma Unreferenced (S);
+   begin
+      S := Parse_Names (Text, "t.names");
+      return "";
+   exception
+      when E : SData_Core.Script_Error =>
+         return Ada.Exceptions.Exception_Message (E);
+   end Error_Of;
+
+   function Kind_Of (Decl : String) return Attr_Kind is
+      S : constant Names_Schema :=
+        Parse_Names ("T." & LF & Decl & LF & "T: y,n.", "t.names");
+   begin
+      return Attr (S, 1).Kind;
+   end Kind_Of;
+
+   function Has (Msg, Sub : String) return Boolean is
+     (Ada.Strings.Fixed.Index (Msg, Sub) > 0);
+
+begin
+   Put_Line ("=== C5_Syntax_Tests ===");
+
+   --  Target form
+   declare
+      S : constant Names_Schema := Parse_Names (Target_Text, "t.names");
+   begin
+      Assert (S.Form = Class_Target_Attribute, "target: form");
+      Assert (To_String (S.Target_Name) = "Out", "target: name");
+      Assert (Natural (S.Attributes.Length) = 2, "target: 2 attributes");
+      Assert (Attr (S, 1).Kind = Attr_Continuous, "target: Age continuous");
+      Assert (Natural (Attr (S, 2).Values.Length) = 2, "target: 2 values");
+      Assert (Val (Attr (S, 2), 1) = "yes" and then Val (Attr (S, 2), 2) = "no",
+              "target: values yes,no");
+      Assert (Expected_Fields (S) = 2, "target: Expected_Fields");
+      Assert (not S.Has_Include_Exclude, "target: no include/exclude");
+   end;
+
+   --  Classic form
+   declare
+      S : constant Names_Schema :=
+        Parse_Names ("a, b, c." & LF & "X: continuous.", "t.names");
+   begin
+      Assert (S.Form = Class_Value_List, "classic: form");
+      Assert (Natural (S.Class_Values.Length) = 3, "classic: 3 class values");
+      Assert (To_String (S.Class_Values.Element (3)) = "c", "classic: value c");
+      Assert (Expected_Fields (S) = 2, "classic: Expected_Fields");
+   end;
+
+   --  Escapes
+   declare
+      S : constant Names_Schema := Parse_Names
+        ("T." & LF & "Dr\. Who\: x: a\,b, c\|d." & LF & "T: y,n.", "t.names");
+   begin
+      Assert (To_String (Attr (S, 1).Name) = "Dr. Who: x", "escape: name");
+      Assert (Val (Attr (S, 1), 1) = "a,b", "escape: value 1");
+      Assert (Val (Attr (S, 1), 2) = "c|d", "escape: value 2");
+   end;
+
+   --  Ordered list
+   declare
+      S : constant Names_Schema := Parse_Names
+        ("T." & LF & "S: [ordered] low, high." & LF & "T: y,n.", "t.names");
+   begin
+      Assert (Attr (S, 1).Kind = Attr_Value_List, "ordered: kind");
+      Assert (Natural (Attr (S, 1).Values.Length) = 2, "ordered: count");
+      Assert (Val (Attr (S, 1), 1) = "low" and then Val (Attr (S, 1), 2) = "high",
+              "ordered: values");
+   end;
+
+   --  Multi-line declaration
+   declare
+      S : constant Names_Schema := Parse_Names
+        ("T." & LF & "C: red," & LF & "  green," & LF & "  blue." & LF
+         & "T: y,n.", "t.names");
+   begin
+      Assert (Natural (Attr (S, 1).Values.Length) = 3, "multiline: 3 values");
+      Assert (Val (Attr (S, 1), 3) = "blue", "multiline: last value");
+   end;
+
+   --  CRLF
+   declare
+      Text : constant String := Target_Text;
+      CRLF : Unbounded_String;
+   begin
+      for C of Text loop
+         if C = LF then Append (CRLF, CR & LF); else Append (CRLF, C); end if;
+      end loop;
+      declare
+         S : constant Names_Schema := Parse_Names (To_String (CRLF), "t.names");
+      begin
+         Assert (To_String (S.Target_Name) = "Out", "crlf: target");
+         Assert (Natural (S.Attributes.Length) = 2, "crlf: 2 attributes");
+         Assert (Val (Attr (S, 2), 2) = "no", "crlf: value has no CR");
+         Assert (To_String (Attr (S, 1).Name) = "Age", "crlf: name has no CR");
+      end;
+   end;
+
+   --  Type keywords
+   Assert (Kind_Of ("A: continuous.") = Attr_Continuous, "kw: continuous");
+   Assert (Kind_Of ("A: ignore.")     = Attr_Ignore,     "kw: ignore");
+   Assert (Kind_Of ("A: date.")       = Attr_Date,       "kw: date");
+   Assert (Kind_Of ("A: time.")       = Attr_Time,       "kw: time");
+   Assert (Kind_Of ("A: timestamp.")  = Attr_Timestamp,  "kw: timestamp");
+   Assert (Kind_Of ("A: label.")      = Attr_Label,      "kw: label");
+   Assert (Kind_Of ("A: Discrete 5.") = Attr_Discrete_N, "kw: Discrete 5");
+   Assert (Kind_Of ("A: CONTINUOUS.") = Attr_Continuous, "kw: case-insens");
+   Assert (Kind_Of ("A: x, y.")       = Attr_Value_List, "kw: value list");
+
+   --  Computed attribute
+   declare
+      S : constant Names_Schema := Parse_Names
+        ("T." & LF & "A: continuous." & LF & "R := A / B." & LF & "T: y,n.",
+         "t.names");
+   begin
+      Assert (Natural (S.Attributes.Length) = 3, "computed: 3 attributes");
+      Assert (Attr (S, 2).Kind = Attr_Computed, "computed: kind");
+      Assert (To_String (Attr (S, 2).Name) = "R", "computed: name");
+      Assert (Expected_Fields (S) = 2, "computed: excluded from fields");
+   end;
+
+   --  Include/exclude
+   declare
+      S : constant Names_Schema := Parse_Names
+        ("T." & LF & "attributes excluded: A, B." & LF & "T: y,n.", "t.names");
+   begin
+      Assert (S.Has_Include_Exclude, "excl: flag set");
+      Assert (Natural (S.Attributes.Length) = 1, "excl: no attribute created");
+   end;
+
+   --  Decimal inside a value
+   declare
+      S : constant Names_Schema := Parse_Names
+        ("T." & LF & "V: 1.5, 2.5." & LF & "T: y,n.", "t.names");
+   begin
+      Assert (Val (Attr (S, 1), 1) = "1.5" and then Val (Attr (S, 1), 2) = "2.5",
+              "decimal: values");
+   end;
+
+   --  Errors
+   Assert (Has (Error_Of ("T." & LF & "Age continuous." & LF & "T: y,n."),
+                "line 2"), "err: missing colon names line 2");
+   Assert (Has (Error_Of ("T." & LF & "V:." & LF & "T: y,n."), "empty"),
+           "err: empty value list");
+   Assert (Has (Error_Of ("T." & LF & "T: y,n"), "line"),
+           "err: unterminated final declaration");
+   Assert (Has (Error_Of ("Outt." & LF & "Out: y,n."),
+                "target attribute ""Outt"" is not declared"),
+           "err: undeclared target");
+   Assert (Has (Error_Of ("Outt." & LF & "Out: y,n."), "t.names"),
+           "err: message names the source");
+
+   Report_And_Exit;
+end C5_Syntax_Tests;
