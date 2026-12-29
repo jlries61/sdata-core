@@ -17,7 +17,7 @@ seam that the `Config.Runtime` privatization made testable in isolation.
 | `stats_test.adb` | `SData_Core.Commands.Execute_STATS` Runtime-stateful command seam — explicit `/VAR`+stat-list schema/values, default `/VAR` (all numeric minus BY) under an active BY, and validation errors (unknown variable, numeric-only statistic on a character variable) aborting before any mutation |
 | `statistics_tests.adb` | `SData_Core.Statistics` — all 14 distributions (PDF/PMF, CDF, IDF, RNG): canonical reference values, CDF boundaries + monotonicity, IDF round-trips, symmetry, PDF non-negativity, seeded-RNG support membership |
 | `commands_tests.adb` | `SData_Core.Commands` Runtime-stateful surface — OPTIONS setters (incl. length-validation raises), `Execute_REPEAT`, `Execute_Record_Error`, `Execute_NEW` reset, and `Resolve_Use_Defaults` fallback/passthrough — each driven via `Execute_*` and read back through the `Config.Runtime` accessors |
-| `c5_syntax_tests.adb` | `SData_Core.File_IO.C5_Syntax.Parse_Names` / `Expected_Fields` — C4.5/C5.0 `.names` grammar: both class-line forms, escapes, comments, CRLF, every attribute type, computed attributes, include/exclude, and the error catalogue (pure string input) |
+| `c5_syntax_tests.adb` | `SData_Core.File_IO.C5_Syntax.Parse_Names` / `Expected_Fields` — C4.5/C5.0 `.names` grammar: both class-line forms, escapes, comments, CRLF, every attribute type, computed attributes, include/exclude, the error catalogue, and data-line splitting (pure string input) |
 
 Each driver is a plain Ada main with inline assertions — no framework. A
 failing assertion prints `FAIL: <name>` and the driver exits non-zero.

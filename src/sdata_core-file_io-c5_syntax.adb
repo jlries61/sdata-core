@@ -323,4 +323,73 @@ package body SData_Core.File_IO.C5_Syntax is
       return N;
    end Expected_Fields;
 
+   procedure Split_Data_Line (Line : String; Fields : out String_Vecs.Vector) is
+      Buf       : String (1 .. Line'Length);
+      Len       : Natural := 0;   --  characters stored in Buf
+      Keep      : Natural := 0;   --  Buf (1 .. Keep): through last kept char
+      Dot_Last  : Boolean := False; --  Buf (Keep) is an unescaped '.'
+      Saw_Comma : Boolean := False;
+      Last      : Natural := Line'Last;
+      I         : Natural := Line'First;
+
+      procedure Push_Field (Drop_Dot : Boolean) is
+         K : Natural := Keep;
+      begin
+         if Drop_Dot and then Dot_Last and then K > 0 then
+            K := K - 1;
+            --  Re-trim whitespace exposed before the dropped dot.
+            while K > 0 and then (Buf (K) = ' ' or else Buf (K) = Character'Val (9))
+            loop
+               K := K - 1;
+            end loop;
+         end if;
+         Fields.Append (To_Unbounded_String (Buf (1 .. K)));
+         Len := 0;
+         Keep := 0;
+         Dot_Last := False;
+      end Push_Field;
+
+      procedure Add (C : Character; Escaped : Boolean) is
+         WS : constant Boolean :=
+           not Escaped and then (C = ' ' or else C = Character'Val (9));
+      begin
+         if WS and then Len = 0 then
+            return;   --  leading whitespace
+         end if;
+         Len := Len + 1;
+         Buf (Len) := C;
+         if not WS then
+            Keep := Len;
+            Dot_Last := (C = '.' and then not Escaped);
+         end if;
+      end Add;
+   begin
+      Fields.Clear;
+      if Last >= Line'First and then Line (Last) = Character'Val (13) then
+         Last := Last - 1;
+      end if;
+      while I <= Last loop
+         case Line (I) is
+            when '|' =>
+               exit;
+            when ',' =>
+               Push_Field (Drop_Dot => False);
+               Saw_Comma := True;
+            when '\' =>
+               if I < Last then
+                  I := I + 1;
+                  Add (Line (I), Escaped => True);
+               else
+                  Add ('\', Escaped => True);
+               end if;
+            when others =>
+               Add (Line (I), Escaped => False);
+         end case;
+         I := I + 1;
+      end loop;
+      if Saw_Comma or else Keep > 0 then
+         Push_Field (Drop_Dot => True);
+      end if;
+   end Split_Data_Line;
+
 end SData_Core.File_IO.C5_Syntax;

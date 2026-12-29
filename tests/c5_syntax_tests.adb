@@ -1,4 +1,4 @@
---  Exercises SData_Core.File_IO.C5_Syntax.Parse_Names / Expected_Fields:
+--  Exercises SData_Core.File_IO.C5_Syntax.Parse_Names / Expected_Fields / Split_Data_Line:
 --  both class-line forms, escapes, comments, CRLF, every attribute type,
 --  and the error catalogue.  Pure string input only.
 
@@ -178,6 +178,44 @@ begin
            "err: undeclared target");
    Assert (Has (Error_Of ("Outt." & LF & "Out: y,n."), "t.names"),
            "err: message names the source");
+
+   --  Split_Data_Line
+   declare
+      F : String_Vecs.Vector;
+      function Fld (I : Positive) return String is (To_String (F.Element (I)));
+      function N return Natural is (Natural (F.Length));
+   begin
+      Split_Data_Line ("1,abc, 2.5 ", F);
+      Assert (N = 3 and then Fld (1) = "1" and then Fld (2) = "abc"
+              and then Fld (3) = "2.5", "split: trim");
+      Split_Data_Line ("a\,b,c\:d,e\.f", F);
+      Assert (N = 3 and then Fld (1) = "a,b" and then Fld (2) = "c:d"
+              and then Fld (3) = "e.f", "split: escapes");
+      Split_Data_Line ("Mozilla/4\.0 (x; ""y""),z", F);
+      Assert (N = 2 and then Fld (1) = "Mozilla/4.0 (x; ""y"")",
+              "split: quote is ordinary");
+      Split_Data_Line ("1,2,<=50K.", F);
+      Assert (N = 3 and then Fld (3) = "<=50K", "split: trailing dot dropped");
+      Split_Data_Line ("1,2,3.", F);
+      Assert (N = 3 and then Fld (3) = "3", "split: trailing dot after digit");
+      Split_Data_Line ("1,a\.", F);
+      Assert (N = 2 and then Fld (2) = "a.", "split: escaped trailing dot kept");
+      Split_Data_Line ("1,?,NULL" & CR, F);
+      Assert (N = 3 and then Fld (3) = "NULL" and then Fld (2) = "?",
+              "split: CR dropped");
+      Split_Data_Line ("1,2 | comment", F);
+      Assert (N = 2 and then Fld (2) = "2", "split: comment");
+      Split_Data_Line ("   ", F);
+      Assert (N = 0, "split: blank line");
+      Split_Data_Line ("| only", F);
+      Assert (N = 0, "split: comment-only line");
+      Split_Data_Line ("a,,b", F);
+      Assert (N = 3 and then Fld (2) = "", "split: empty middle");
+      Split_Data_Line ("a,", F);
+      Assert (N = 2 and then Fld (2) = "", "split: empty last");
+      Split_Data_Line ("1,2. | c", F);
+      Assert (N = 2 and then Fld (2) = "2", "split: dot before comment");
+   end;
 
    Report_And_Exit;
 end C5_Syntax_Tests;

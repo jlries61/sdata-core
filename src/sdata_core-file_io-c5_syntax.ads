@@ -39,4 +39,11 @@ package SData_Core.File_IO.C5_Syntax is
    --  Class_Value_List.
    function Expected_Fields (Schema : Names_Schema) return Natural;
 
+   --  Splits one physical data line into trimmed, unescaped fields.
+   --  Unescaped ',' separates; '\' escapes; unescaped '|' starts a comment to
+   --  end of line; a trailing CR is dropped; one trailing unescaped '.' at the
+   --  end of the line is dropped.  '"' is an ordinary character.  A blank or
+   --  comment-only line yields an empty vector.
+   procedure Split_Data_Line (Line : String; Fields : out String_Vecs.Vector);
+
 end SData_Core.File_IO.C5_Syntax;
