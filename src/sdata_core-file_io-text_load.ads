@@ -22,7 +22,10 @@ private package SData_Core.File_IO.Text_Load is
    --  SData_Core.Charset.To_UTF8 ("UTF-16" picks the byte order from a BOM,
    --  little-endian without one, as the CSV reader does; any UTF-16* name
    --  refuses a file with no NUL bytes, with the CSV reader's "not valid
-   --  UTF-16 text" error).  Caller frees.
+   --  UTF-16 text" error).  A file of 2 GiB or more is refused first, with
+   --  Script_Error ""<file>": too large for the C5 reader (2 GiB limit)"
+   --  (only the C5 reader calls this; CSV reads through its own paths).
+   --  Caller frees.
    function Load_UTF8 (File_Name, Charset : String) return GNAT.Strings.String_Access;
 
 end SData_Core.File_IO.Text_Load;

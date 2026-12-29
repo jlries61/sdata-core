@@ -173,10 +173,25 @@ package body SData_Core.File_IO.Text_Load is
 
    function Load_UTF8 (File_Name, Charset : String) return GNAT.Strings.String_Access
    is
+      use type Ada.Directories.File_Size;
+      use type Ada.Directories.File_Kind;
       UC : constant String :=
          Ada.Characters.Handling.To_Upper
             (Ada.Strings.Fixed.Trim (Charset, Ada.Strings.Both));
    begin
+      --  The whole file becomes one String, indexed by Natural: refuse a
+      --  file of 2 GiB or more up front, before any read (a sparse or
+      --  NUL-filled one would otherwise be reported as not UTF-8), rather
+      --  than overflow in Read_Whole_File.  A missing file (or a directory) is
+      --  left to the reads below, which report it as before.
+      if Ada.Directories.Exists (File_Name)
+        and then Ada.Directories.Kind (File_Name) = Ada.Directories.Ordinary_File
+        and then Ada.Directories.Size (File_Name)
+                 > Ada.Directories.File_Size (Natural'Last)
+      then
+         raise SData_Core.Script_Error with
+            """" & File_Name & """: too large for the C5 reader (2 GiB limit)";
+      end if;
       if UC = "" or else UC = "AUTO" then
          return Detect_And_Load (File_Name);
       elsif UC = "UTF-16" then

@@ -4,6 +4,7 @@
 
 with Ada.Characters.Handling;
 with Ada.Strings.Fixed;
+with GNAT.Strings;
 with SData_Core.File_IO.Helpers;
 
 package body SData_Core.File_IO.C5_Syntax is
@@ -29,6 +30,14 @@ package body SData_Core.File_IO.C5_Syntax is
      (C = ' ' or else C = ASCII.HT or else C = ASCII.CR or else C = ASCII.LF
       or else C = ASCII.FF or else C = ASCII.VT);
 
+   --  True when Text (At_Pos) ends a line: an LF, or a CR not followed by
+   --  an LF (classic-Mac text), as in the CSV reader.  The CR of a CRLF is
+   --  not a line end; its LF is.
+   function Is_Line_End (Text : String; At_Pos : Positive) return Boolean is
+     (Text (At_Pos) = ASCII.LF
+      or else (Text (At_Pos) = ASCII.CR
+               and then (At_Pos = Text'Last or else Text (At_Pos + 1) /= ASCII.LF)));
+
    --  Offending text longer than this many bytes is cut, with "...".
    Max_Offending : constant := 40;
 
@@ -49,7 +58,7 @@ package body SData_Core.File_IO.C5_Syntax is
       Last := Decl.Last_Element.Last;
       while I <= Last loop
          if Text (I) = '|' then
-            while I <= Last and then Text (I) /= ASCII.LF loop
+            while I <= Last and then not Is_Line_End (Text, I) loop
                I := I + 1;
             end loop;
             Blank := True;
@@ -148,14 +157,14 @@ package body SData_Core.File_IO.C5_Syntax is
             C : constant Character := Text (I);
          begin
             if C = '|' then
-               while I <= Text'Last and then Text (I) /= ASCII.LF loop
+               while I <= Text'Last and then not Is_Line_End (Text, I) loop
                   I := I + 1;
                end loop;
-               I := I - 1;  --  leave the LF for the main loop
+               I := I - 1;  --  leave the line end for the main loop
             elsif C = '\' then
                if I < Text'Last then
                   I := I + 1;
-                  if Text (I) = ASCII.LF then Line := Line + 1; end if;
+                  if Is_Line_End (Text, I) then Line := Line + 1; end if;
                   Add_Char (Text (I), From => I - 1);
                   Escaped := True;
                else
@@ -173,7 +182,7 @@ package body SData_Core.File_IO.C5_Syntax is
             elsif C = '.' and then Ends_Declaration (I) then
                Emit (Tok_Period);
             elsif Is_Space (C) then
-               if C = ASCII.LF then Line := Line + 1; end if;
+               if Is_Line_End (Text, I) then Line := Line + 1; end if;
                if Length (Buf) > 0 and then Element (Buf, Length (Buf)) /= ' ' then
                   Append (Buf, ' ');
                end if;
@@ -399,11 +408,25 @@ package body SData_Core.File_IO.C5_Syntax is
       return N;
    end Expected_Fields;
 
+   --  Split_Data_Line's working buffer.  It lives on the heap -- a data line
+   --  can be longer than the stack (the whole file is one heap string) -- and
+   --  is kept between calls, growing to the longest line seen, so the
+   --  per-line cost stays one length check.  The readers run on one task.
+   Split_Buf : GNAT.Strings.String_Access := new String (1 .. 4_096);
+
+   procedure Reserve_Split_Buf (N : Natural) is
+      use type GNAT.Strings.String_Access;
+   begin
+      if Split_Buf = null or else Split_Buf'Length < N then
+         GNAT.Strings.Free (Split_Buf);   --  null, should the next line fail
+         Split_Buf := new String (1 .. (if N > Natural'Last / 2 then N else 2 * N));
+      end if;
+   end Reserve_Split_Buf;
+
    procedure Split_Data_Line (Line : String; Fields : out String_Vecs.Vector) is
-      Buf       : String (1 .. Line'Length);
-      Len       : Natural := 0;   --  characters stored in Buf
-      Keep      : Natural := 0;   --  Buf (1 .. Keep): through last kept char
-      Dot_Last  : Boolean := False; --  Buf (Keep) is an unescaped '.'
+      Len       : Natural := 0;   --  characters stored in Split_Buf
+      Keep      : Natural := 0;   --  Split_Buf (1 .. Keep): through last kept char
+      Dot_Last  : Boolean := False; --  Split_Buf (Keep) is an unescaped '.'
       Saw_Comma : Boolean := False;
       Last      : Natural := Line'Last;
       I         : Natural := Line'First;
@@ -414,12 +437,12 @@ package body SData_Core.File_IO.C5_Syntax is
          if Drop_Dot and then Dot_Last and then K > 0 then
             K := K - 1;
             --  Re-trim whitespace exposed before the dropped dot.
-            while K > 0 and then (Buf (K) = ' ' or else Buf (K) = Character'Val (9))
+            while K > 0 and then (Split_Buf (K) = ' ' or else Split_Buf (K) = Character'Val (9))
             loop
                K := K - 1;
             end loop;
          end if;
-         Fields.Append (To_Unbounded_String (Buf (1 .. K)));
+         Fields.Append (To_Unbounded_String (Split_Buf (1 .. K)));
          Len := 0;
          Keep := 0;
          Dot_Last := False;
@@ -433,7 +456,7 @@ package body SData_Core.File_IO.C5_Syntax is
             return;   --  leading whitespace
          end if;
          Len := Len + 1;
-         Buf (Len) := C;
+         Split_Buf (Len) := C;
          if not WS then
             Keep := Len;
             Dot_Last := (C = '.' and then not Escaped);
@@ -441,6 +464,7 @@ package body SData_Core.File_IO.C5_Syntax is
       end Add;
    begin
       Fields.Clear;
+      Reserve_Split_Buf (Line'Length);
       if Last >= Line'First and then Line (Last) = Character'Val (13) then
          Last := Last - 1;
       end if;

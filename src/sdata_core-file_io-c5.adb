@@ -5,6 +5,7 @@
 with Ada.Characters.Handling;      use Ada.Characters.Handling;
 with Ada.Directories;
 with Ada.Strings.Fixed;
+with Ada.Strings.Maps;
 with GNAT.Strings;
 with SData_Core.CSV;
 with SData_Core.IO;
@@ -465,8 +466,12 @@ package body SData_Core.File_IO.C5 is
          end if;
       end Report_Totals;
 
+      --  A line ends at LF, CRLF or a lone CR (classic-Mac text), as in the
+      --  CSV reader's record reader.
+      Line_Ends : constant Ada.Strings.Maps.Character_Set :=
+         Ada.Strings.Maps.To_Set (ASCII.CR & ASCII.LF);
       Pos : Positive := Text'First;
-      LF  : Natural;
+      E   : Natural;
    begin
       Clear;
       for I in 1 .. L.N loop
@@ -474,13 +479,18 @@ package body SData_Core.File_IO.C5 is
       end loop;
       while Pos <= Text'Last loop
          exit when Max_Rows > 0 and then Rows >= Max_Rows;
-         LF := Ada.Strings.Fixed.Index (Text (Pos .. Text'Last), (1 => ASCII.LF));
-         if LF = 0 then
+         E := Ada.Strings.Fixed.Index (Text (Pos .. Text'Last), Line_Ends);
+         if E = 0 then
             Process_Line (Text (Pos .. Text'Last));
             exit;
          end if;
-         Process_Line (Text (Pos .. LF - 1));
-         Pos := LF + 1;
+         Process_Line (Text (Pos .. E - 1));
+         Pos := E + 1;
+         if Text (E) = ASCII.CR and then Pos <= Text'Last
+            and then Text (Pos) = ASCII.LF
+         then
+            Pos := Pos + 1;
+         end if;
       end loop;
       Report_Totals;
       GNAT.Strings.Free (Text);

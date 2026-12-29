@@ -7,6 +7,7 @@ with Ada.Exceptions;
 with Ada.Strings.Fixed;
 with Ada.Strings.Unbounded;  use Ada.Strings.Unbounded;
 with Ada.Text_IO;            use Ada.Text_IO;
+with GNAT.Strings;
 with SData_Core;
 with SData_Core.File_IO.C5_Syntax; use SData_Core.File_IO.C5_Syntax;
 with Test_Support;           use Test_Support;
@@ -262,6 +263,55 @@ begin
       Assert (N = 2 and then Fld (2) = "", "split: empty last");
       Split_Data_Line ("1,2. | c", F);
       Assert (N = 2 and then Fld (2) = "2", "split: dot before comment");
+   end;
+
+   --  Classic-Mac names text: a lone CR ends a line (and a comment); a CRLF
+   --  counts as one line end.
+   declare
+      S : constant Names_Schema :=
+        Parse_Names ("T. | c" & CR & "A: continuous. | c" & CR & "T: y,n.", "t.names");
+   begin
+      Assert (Natural (S.Attributes.Length) = 2, "names: CR-only lines");
+      Assert (Has (Error_Of ("T." & CR & LF & "A continuous." & CR & "T: y,n."),
+                   "line 2:"),
+              "names: CRLF then CR line numbers");
+   end;
+
+   --  A data line longer than the 8 MB main stack (12 MB): built on the heap,
+   --  as Load_Data passes a slice of the heap-held file.  Split_Data_Line's
+   --  working buffer used to live on the stack and raised Storage_Error.
+   declare
+      Big    : constant := 12_000_000;
+      Width  : constant := 1_000;            --  one field + its comma
+      Line   : GNAT.Strings.String_Access := new String (1 .. Big);
+      F      : String_Vecs.Vector;
+   begin
+      --  Many fields: Big / Width fields of Width - 1 'x' characters each.
+      for I in Line'Range loop
+         Line (I) := (if I mod Width = 0 then ',' else 'x');
+      end loop;
+      Split_Data_Line (Line.all, F);
+      Assert (Natural (F.Length) = Big / Width + 1
+              and then Length (F.Element (1)) = Width - 1
+              and then Length (F.Element (Big / Width)) = Width - 1
+              and then Length (F.Last_Element) = 0,
+              "split: 12 MB line of many fields");
+      --  One field the whole line long, an escaped trailing dot kept.
+      for I in Line'Range loop
+         Line (I) := 'y';
+      end loop;
+      Line (Big - 1) := '\';
+      Line (Big) := '.';
+      Split_Data_Line (Line.all, F);
+      Assert (Natural (F.Length) = 1
+              and then Length (F.Element (1)) = Big - 1
+              and then Element (F.Element (1), Big - 1) = '.',
+              "split: 12 MB single field");
+      --  A short line after the long ones still splits normally.
+      Split_Data_Line ("p,q", F);
+      Assert (Natural (F.Length) = 2 and then To_String (F.Element (2)) = "q",
+              "split: short line after long ones");
+      GNAT.Strings.Free (Line);
    end;
 
    Report_And_Exit;
