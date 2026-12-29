@@ -473,15 +473,20 @@ package body SData_Core.File_IO.CSV is
                      (if Delim_Pos > 0 then Line (Start .. Delim_Pos - 1)
                       else                  Line (Start .. Line'Last));
                   F : constant String := CSV_Unquote (Raw);
+                  T : constant String := Trim (Raw, Ada.Strings.Both);
                begin
                   Field_Count := Field_Count + 1;
 
-                  --  Detect unclosed/malformed quote: CSV_Unquote strips
-                  --  matched opening+closing quotes; if the result still
-                  --  starts with a quote character the closing quote was
-                  --  absent and the field value is corrupt.
-                  if F'Length > 0
-                     and then (F (F'First) = '"' or else F (F'First) = ''')
+                  --  Detect an unclosed quote: the raw field opens with a
+                  --  quote character but does not end with the same one,
+                  --  so CSV_Unquote left it as it was.  Test the raw field,
+                  --  not F: a properly quoted value may itself start with a
+                  --  quote ("""q"" x" is "q" x), which is no fault
+                  --  (sdata-core#201).
+                  if T'Length > 0
+                     and then (T (T'First) = '"' or else T (T'First) = ''')
+                     and then (T'Length = 1
+                               or else T (T'Last) /= T (T'First))
                   then
                      SData_Core.IO.Put_Line_Error
                         ("Warning: """ & File_Name & """, data row" &
