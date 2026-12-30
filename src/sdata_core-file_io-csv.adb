@@ -650,6 +650,18 @@ package body SData_Core.File_IO.CSV is
       is
          H_Fields : Field_Vectors.Vector;
          N_Hdr    : Natural;
+
+         --  The name column I gets before its type suffix: the unquoted
+         --  header text, or <prefix><I> when there is no header or the
+         --  cell is blank (ADR-0032).  /TYPES= matching and the final
+         --  naming both use it, so a declaration can name exactly the
+         --  columns the file ends up with.
+         function Base_Name_Of (I : Positive) return String is
+            (if Names_From_Header
+             then Safe_Name
+                     (CSV_Unquote (H_Str (H_Fields (I).S .. H_Fields (I).E)),
+                      Column_Prefix & Trim (I'Img, Ada.Strings.Both))
+             else Column_Prefix & Trim (I'Img, Ada.Strings.Both));
       begin
          Split_Indices (H_Str, Delimiter, H_Fields);
          N_Hdr := Natural (H_Fields.Length);
@@ -694,12 +706,7 @@ package body SData_Core.File_IO.CSV is
                   Locked    : Lock_Array (1 .. N_Hdr);
                begin
                   for I in 1 .. N_Hdr loop
-                     Hdr_Names.Append
-                        (To_Unbounded_String
-                            (if Names_From_Header
-                             then Trim (H_Str (H_Fields (I).S .. H_Fields (I).E),
-                                        Ada.Strings.Both)
-                             else Column_Prefix & Trim (I'Img, Ada.Strings.Both)));
+                     Hdr_Names.Append (To_Unbounded_String (Base_Name_Of (I)));
                      Types_Arr (I) := Col_Types (I);
                   end loop;
                   Apply_Declared_Types
@@ -755,12 +762,7 @@ package body SData_Core.File_IO.CSV is
 
             for I in 1 .. N_Hdr loop
                declare
-                  Base_Name : constant String :=
-                     (if Names_From_Header
-                      then Safe_Name
-                              (CSV_Unquote (H_Str (H_Fields (I).S .. H_Fields (I).E)),
-                               Column_Prefix & Trim (I'Img, Ada.Strings.Both))
-                      else Column_Prefix & Trim (I'Img, Ada.Strings.Both));
+                  Base_Name : constant String := Base_Name_Of (I);
                   --  ADR-084: one shared naming rule -- the final name carries
                   --  the suffix its TYPE implies.  Behavior-identical to the
                   --  append-$-if-string logic this replaces for every input
