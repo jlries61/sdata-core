@@ -14,7 +14,11 @@ package SData_Core.File_IO.CSV is
                         Max_Rows       : Natural := 0;
                         Nscan_Rows     : Natural := 0;
                         Missing_Tokens : String  := "";
-                        Declared_Types : String  := "");
+                        Declared_Types : String  := "";
+                        Column_Prefix  : String  := "COL");
+   --  Column_Prefix names a column with no usable header name (every column
+   --  under Read_Header = False, and a blank header cell): the prefix and
+   --  the column's 1-based position, e.g. COL3 (ADR-0032).
 
    procedure Write_CSV (File_Name       : String;
                         Delimiter       : String  := ",";

@@ -33,7 +33,8 @@ package body SData_Core.File_IO.OOXML is
                           Skip_Rows      : Natural := 0;
                           Max_Rows       : Natural := 0;
                           Declared_Types : String  := "";
-                          Missing_Tokens : String  := "") is
+                          Missing_Tokens : String  := "";
+                          Column_Prefix  : String  := "COL") is
       use DOM.Core;
       use DOM.Core.Nodes;
       use DOM.Core.Elements;
@@ -421,10 +422,10 @@ package body SData_Core.File_IO.OOXML is
                   C   : constant Positive :=
                      Cell_Col_Index (Item (Cells, I), Prev_Col);
                begin
-                  --  Blank header cells keep their position: pad with COLn.
+                  --  Blank header cells keep their position: pad with <prefix>n (ADR-0032).
                   while Natural (Col_Name_Vec.Length) < C - 1 loop
                      declare
-                        Pad : constant String := "COL" & Trim
+                        Pad : constant String := Column_Prefix & Trim
                            (Integer (Natural (Col_Name_Vec.Length) + 1)'Img,
                             Ada.Strings.Both);
                      begin
@@ -440,10 +441,10 @@ package body SData_Core.File_IO.OOXML is
                         Nam : constant String :=
                            (if V.Kind = Val_String
                             then SData_Core.Values.To_String (V)
-                            else "COL" & Idx);
+                            else Column_Prefix & Idx);
                      begin
                         Col_Name_Vec.Append
-                           (To_Unbounded_String (Safe_Name (Nam, "COL" & Idx)));
+                           (To_Unbounded_String (Safe_Name (Nam, Column_Prefix & Idx)));
                      end;
                   end if;
                   Prev_Col := C;

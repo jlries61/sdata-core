@@ -360,7 +360,8 @@ package body SData_Core.File_IO.CSV is
                         Max_Rows       : Natural := 0;
                         Nscan_Rows     : Natural := 0;
                         Missing_Tokens : String  := "";
-                        Declared_Types : String  := "") is
+                        Declared_Types : String  := "";
+                        Column_Prefix  : String  := "COL") is
       Rdr : Record_Reader;
 
       All_Lines       : Line_Vecs.Vector;
@@ -698,7 +699,7 @@ package body SData_Core.File_IO.CSV is
                             (if Names_From_Header
                              then Trim (H_Str (H_Fields (I).S .. H_Fields (I).E),
                                         Ada.Strings.Both)
-                             else "COL" & Trim (I'Img, Ada.Strings.Both)));
+                             else Column_Prefix & Trim (I'Img, Ada.Strings.Both)));
                      Types_Arr (I) := Col_Types (I);
                   end loop;
                   Apply_Declared_Types
@@ -758,8 +759,8 @@ package body SData_Core.File_IO.CSV is
                      (if Names_From_Header
                       then Safe_Name
                               (CSV_Unquote (H_Str (H_Fields (I).S .. H_Fields (I).E)),
-                               "COL" & Trim (I'Img, Ada.Strings.Both))
-                      else "COL" & Trim (I'Img, Ada.Strings.Both));
+                               Column_Prefix & Trim (I'Img, Ada.Strings.Both))
+                      else Column_Prefix & Trim (I'Img, Ada.Strings.Both));
                   --  ADR-084: one shared naming rule -- the final name carries
                   --  the suffix its TYPE implies.  Behavior-identical to the
                   --  append-$-if-string logic this replaces for every input

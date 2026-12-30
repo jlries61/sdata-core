@@ -32,7 +32,8 @@ package body SData_Core.File_IO.ODF is
                         Skip_Rows      : Natural := 0;
                         Max_Rows       : Natural := 0;
                         Declared_Types : String  := "";
-                        Missing_Tokens : String  := "") is
+                        Missing_Tokens : String  := "";
+                        Column_Prefix  : String  := "COL") is
       use DOM.Core;
       use DOM.Core.Nodes;
       use DOM.Core.Elements;
@@ -263,7 +264,7 @@ package body SData_Core.File_IO.ODF is
                            Idx        : constant String :=
                               Trim (Idx_Num'Img, Ada.Strings.Both);
                            Final_Name : constant String :=
-                              (if Base_Name = "" then "COL" & Idx
+                              (if Base_Name = "" then Column_Prefix & Idx
                                else Base_Name &
                                   (if Repeat_Count > 1
                                    then "_" & Trim (K'Img, Ada.Strings.Both)
@@ -271,7 +272,7 @@ package body SData_Core.File_IO.ODF is
                         begin
                            Col_Name_Vec.Append
                               (To_Unbounded_String
-                                 (Safe_Name (Final_Name, "COL" & Idx)));
+                                 (Safe_Name (Final_Name, Column_Prefix & Idx)));
                         end;
                      end loop;
                   end;

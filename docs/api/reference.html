@@ -54,7 +54,8 @@ to depend on any host-specific AST.</p>
       Is_Mock     : Boolean := False;
       Missing_Tokens : String := &quot;&quot;;
       Declared_Types : String := &quot;&quot;;
-      Fmt_Specified  : Boolean := False);</pre>
+      Fmt_Specified  : Boolean := False;
+      Column_Prefix  : String := &quot;COL&quot;);</pre>
 <div class='doc'>--------------------------------------------------------------
 USE — open and read an input dataset into the data table.
 
@@ -74,6 +75,9 @@ where an explicit format beats the C5 extension rule
 for .data / .test / .cases (ADR-0031).  With Fmt = C5,
 a name with no extension gets &quot;.DATA&quot; before FPATH
 resolution (as SAVE /FMT=ODF picks &quot;.ODS&quot;), not &quot;.CSV&quot;.
+Column_Prefix  Prefix for a column with no usable header name (USE
+/PREFIX=; ADR-0032): COL gives COL1, COL2, ...  The
+caller validates it; passed to File_IO.Open_Input.
 
 Side effects: clears REPEAT state, refreshes the PDV column map.</div>
 </div>
