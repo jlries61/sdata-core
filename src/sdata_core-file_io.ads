@@ -36,6 +36,9 @@ package SData_Core.File_IO is
    --  (an explicit /FMT= or --infmt) makes Fmt decide for those extensions.
    --  Reading as C5 with no partner raises Script_Error naming both
    --  candidates.  The .csv / .ods / .xlsx extension rules are unchanged.
+   --  Column_Prefix (CSV/ODF/OOXML; ADR-0032) names a column with no usable
+   --  header name: the prefix followed by its 1-based position (default
+   --  "COL", giving COL1, COL2, ...).  C5 always has names and ignores it.
    procedure Open_Input (File_Name      : String;
                          Fmt            : Format_Type;
                          Sheet_Name     : String  := "";
@@ -47,7 +50,8 @@ package SData_Core.File_IO is
                          Nscan_Rows     : Natural := 0;
                          Missing_Tokens : String  := "";
                          Declared_Types : String  := "";
-                         Fmt_Specified  : Boolean := False);
+                         Fmt_Specified  : Boolean := False;
+                         Column_Prefix  : String  := "COL");
    pragma Annotate (GNATcheck, Exempt_Off, "Too_Many_Parameters");
 
    --  Writes the current Data Table to a file.

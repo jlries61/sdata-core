@@ -25,7 +25,8 @@ package body SData_Core.File_IO is
                          Nscan_Rows     : Natural := 0;
                          Missing_Tokens : String  := "";
                          Declared_Types : String  := "";
-                         Fmt_Specified  : Boolean := False) is
+                         Fmt_Specified  : Boolean := False;
+                         Column_Prefix  : String  := "COL") is
       Actual_Fmt : Format_Type := Fmt;
       Ext_Idx    : Natural := 0;
       U_Name     : constant String := To_Upper (File_Name);
@@ -93,13 +94,13 @@ package body SData_Core.File_IO is
          when SData_Core.Config.CSV =>
             Parse_CSV (File_Name, Delimiter, Read_Header, Charset,
                        Skip_Rows, Max_Rows, Nscan_Rows, Missing_Tokens,
-                       Declared_Types);
+                       Declared_Types, Column_Prefix);
          when SData_Core.Config.ODF =>
             Parse_ODF (File_Name, Sheet_Name, Skip_Rows, Max_Rows,
-                       Declared_Types, Missing_Tokens);
+                       Declared_Types, Missing_Tokens, Column_Prefix);
          when SData_Core.Config.OOXML =>
             Parse_OOXML (File_Name, Sheet_Name, Skip_Rows, Max_Rows,
-                         Declared_Types, Missing_Tokens);
+                         Declared_Types, Missing_Tokens, Column_Prefix);
          when SData_Core.Config.C5 =>
             declare
                First, Second : Unbounded_String;

@@ -11,7 +11,9 @@ package SData_Core.File_IO.ODF is
                         Skip_Rows      : Natural := 0;
                         Max_Rows       : Natural := 0;
                         Declared_Types : String  := "";
-                        Missing_Tokens : String  := "");
+                        Missing_Tokens : String  := "";
+                        Column_Prefix  : String  := "COL");
+   --  Column_Prefix: see File_IO.CSV.Parse_CSV (ADR-0032).
 
    procedure Write_ODF (File_Name     : String;
                         Sheet_Name    : String := "Sheet1";

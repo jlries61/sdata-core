@@ -41,6 +41,9 @@ package SData_Core.Commands is
    --                 for .data / .test / .cases (ADR-0031).  With Fmt = C5,
    --                 a name with no extension gets ".DATA" before FPATH
    --                 resolution (as SAVE /FMT=ODF picks ".ODS"), not ".CSV".
+   --  Column_Prefix  Prefix for a column with no usable header name (USE
+   --                 /PREFIX=; ADR-0032): COL gives COL1, COL2, ...  The
+   --                 caller validates it; passed to File_IO.Open_Input.
    --
    --  Side effects: clears REPEAT state, refreshes the PDV column map.
    procedure Execute_USE
@@ -56,7 +59,8 @@ package SData_Core.Commands is
       Is_Mock     : Boolean := False;
       Missing_Tokens : String := "";
       Declared_Types : String := "";
-      Fmt_Specified  : Boolean := False);
+      Fmt_Specified  : Boolean := False;
+      Column_Prefix  : String := "COL");
 
    ----------------------------------------------------------------
    --  Resolve_Use_Defaults — the single authority for the

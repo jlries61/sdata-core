@@ -395,7 +395,8 @@ package body SData_Core.Commands is
       Is_Mock     : Boolean := False;
       Missing_Tokens : String := "";
       Declared_Types : String := "";
-      Fmt_Specified  : Boolean := False)
+      Fmt_Specified  : Boolean := False;
+      Column_Prefix  : String := "COL")
    is
       use type SData_Core.Config.Format_Type;
       --  An explicit /FMT=C5 picks .DATA for a bare name (ADR-0031).
@@ -426,7 +427,8 @@ package body SData_Core.Commands is
             Nscan_Rows,
             Missing_Tokens,
             Declared_Types,
-            Fmt_Specified);
+            Fmt_Specified,
+            Column_Prefix);
       end;
 
       --  Final progress total for the load (per-row ticks are emitted inside
